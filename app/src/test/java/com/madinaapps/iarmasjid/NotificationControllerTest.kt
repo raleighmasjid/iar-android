@@ -7,7 +7,11 @@ import com.madinaapps.iarmasjid.model.json.AdhanSchedule
 import com.madinaapps.iarmasjid.model.json.Hijri
 import com.madinaapps.iarmasjid.model.json.IqamahSchedule
 import com.madinaapps.iarmasjid.model.json.PrayerDay
+import com.madinaapps.iarmasjid.utils.AlertSettings
 import com.madinaapps.iarmasjid.utils.NotificationController
+import com.madinaapps.iarmasjid.utils.resultWithin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -118,5 +122,30 @@ class NotificationControllerTest {
         assertEquals(NotificationType.SHURUQ, NotificationController.alertType(Prayer.SHURUQ, NotificationType.ALAFASY))
         assertEquals(NotificationType.SILENT, NotificationController.alertType(Prayer.SHURUQ, NotificationType.SILENT))
         assertEquals(NotificationType.ALAFASY, NotificationController.alertType(Prayer.ASR, NotificationType.ALAFASY))
+    }
+
+    @Test
+    fun alertTypeAtDelivery_followsChangesMadeAfterTheAlarmWasSet() {
+        fun deliver(prayer: Prayer, scheduled: NotificationType, settings: AlertSettings?) =
+            NotificationController.alertTypeAtDelivery(prayer, scheduled, settings)
+        val silent = AlertSettings(enabled = true, type = NotificationType.SILENT)
+
+        // Switched to Silent between the prayer time and delivery
+        assertEquals(NotificationType.SILENT, deliver(Prayer.FAJR, NotificationType.ALAFASY, silent))
+        assertEquals(NotificationType.SILENT, deliver(Prayer.SHURUQ, NotificationType.SHURUQ, silent))
+        assertEquals(
+            NotificationType.SHURUQ,
+            deliver(Prayer.SHURUQ, NotificationType.SILENT, AlertSettings(enabled = true, type = NotificationType.ALAFASY))
+        )
+
+        assertNull(deliver(Prayer.FAJR, NotificationType.ALAFASY, silent.copy(enabled = false)))
+        assertEquals(NotificationType.ALAFASY, deliver(Prayer.FAJR, NotificationType.ALAFASY, null))
+    }
+
+    @Test
+    fun resultWithin_failsOnErrorsAndTimeouts() = runBlocking {
+        assertEquals(1, resultWithin(1_000) { 1 }.getOrNull())
+        assertTrue(resultWithin(1_000) { error("unreadable") }.isFailure)
+        assertTrue(resultWithin(20) { delay(10_000) }.isFailure)
     }
 }

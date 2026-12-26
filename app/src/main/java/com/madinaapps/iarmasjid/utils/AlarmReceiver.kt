@@ -22,42 +22,64 @@ import com.madinaapps.iarmasjid.ui.theme.AppColors
 import com.madinaapps.iarmasjid.viewModel.PrayerTimesViewModel
 import com.madinaapps.iarmasjid.widget.AppWidget
 import com.madinaapps.iarmasjid.widget.updateAppWidget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import java.time.Instant
 import java.util.UUID
 
+/** Runs [block], treating both an error and taking longer than [timeoutMillis] as a failure. */
+internal suspend fun <T> resultWithin(timeoutMillis: Long, block: suspend () -> T): Result<T> {
+    return try {
+        Result.success(withTimeout(timeoutMillis) { block() })
+    } catch (e: Exception) {
+        currentCoroutineContext().ensureActive()
+        Result.failure(e)
+    }
+}
 
 class AlarmReceiver: BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val prayerName = intent.getStringExtra(NotificationController.PRAYER_NAME_KEY) ?: return
         val typeName = intent.getStringExtra(NotificationController.NOTIFICATION_TYPE_KEY) ?: return
+        val prayerTime = intent.getLongExtra(NotificationController.PRAYER_TIME_KEY, 0L).takeIf { it > 0 }
+        val appContext = context.applicationContext
 
-        // The alert goes first so that a slow or failing widget update can't hold it up
-        if (typeName != NotificationController.WIDGET_NOTIFICATION_TYPE) {
-            val prayerTime = intent.getLongExtra(NotificationController.PRAYER_TIME_KEY, 0L).takeIf { it > 0 }
-            postAlert(context, prayerName, typeName, prayerTime?.let(Instant::ofEpochMilli))
-        }
-
-        try {
-            updateWidgets(context)
-        } catch (e: Exception) {
-            Log.e("AlarmReceiver", "Unable to update widgets", e)
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                // The alert goes first so that a slow or failing widget update can't hold it up
+                if (typeName != NotificationController.WIDGET_NOTIFICATION_TYPE) {
+                    postAlert(appContext, prayerName, typeName, prayerTime?.let(Instant::ofEpochMilli))
+                }
+                resultWithin(WIDGET_TIMEOUT_MILLIS) { updateWidgets(appContext) }
+                    .onFailure { Log.e("AlarmReceiver", "Unable to update widgets", it) }
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 
-    private fun postAlert(context: Context, prayerName: String, typeName: String, prayerTime: Instant?) {
+    private suspend fun postAlert(context: Context, prayerName: String, typeName: String, prayerTime: Instant?) {
         val prayer: Prayer
-        val type: NotificationType
+        val scheduledType: NotificationType
         try {
             prayer = Prayer.valueOf(prayerName)
-            type = NotificationType.valueOf(typeName)
+            scheduledType = NotificationType.valueOf(typeName)
         } catch (e: Exception) {
             Log.d("INFO", "Unable to parse extras $e")
             return
         }
 
-        if (!isAlertEnabled(context, prayer)) return
+        // A late alarm isn't updated when the settings change, so check them now
+        val settings = resultWithin(SETTINGS_TIMEOUT_MILLIS) { readSettings(context, prayer) }
+            .onFailure { Log.e("AlarmReceiver", "Unable to read the settings for $prayer", it) }
+            .getOrNull()
+        val type = NotificationController.alertTypeAtDelivery(prayer, scheduledType, settings) ?: return
         val title = NotificationController.alertTitle(prayer, prayerTime, Instant.now()) ?: return
 
         val contentIntent = Intent(context, MainActivity::class.java)
@@ -83,17 +105,15 @@ class AlarmReceiver: BroadcastReceiver() {
         }
     }
 
-    /** The alarm can outlive the setting if it was turned off while no schedule was loaded. */
-    private fun isAlertEnabled(context: Context, prayer: Prayer): Boolean {
-        return try {
-            runBlocking { DataStoreManager(context).getNotificationEnabled(prayer).first() }
-        } catch (e: Exception) {
-            Log.e("AlarmReceiver", "Unable to read the setting for $prayer", e)
-            true
-        }
+    private suspend fun readSettings(context: Context, prayer: Prayer): AlertSettings {
+        val dataStoreManager = DataStoreManager(context)
+        return AlertSettings(
+            enabled = dataStoreManager.getNotificationEnabled(prayer).first(),
+            type = dataStoreManager.getNotificationType().first()
+        )
     }
 
-    private fun updateWidgets(context: Context) {
+    private suspend fun updateWidgets(context: Context) {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         val appWidgetIds = appWidgetManager.getAppWidgetIds(
             ComponentName(context, AppWidget::class.java)
@@ -103,9 +123,7 @@ class AlarmReceiver: BroadcastReceiver() {
         val dataStoreManager = DataStoreManager(context)
         val repository = com.madinaapps.iarmasjid.data.PrayerScheduleRepository(dataStoreManager)
         val viewModel = PrayerTimesViewModel(context, repository)
-        runBlocking {
-            viewModel.loadData(cacheOnly = true)
-        }
+        viewModel.loadData(cacheOnly = true)
         for (appWidgetId in appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId, viewModel)
         }
@@ -113,5 +131,9 @@ class AlarmReceiver: BroadcastReceiver() {
 
     private companion object {
         const val PRAYER_ALERT_TAG = "prayer_alert"
+
+        // Android allows a receiver about 10 seconds in total
+        const val SETTINGS_TIMEOUT_MILLIS = 3_000L
+        const val WIDGET_TIMEOUT_MILLIS = 5_000L
     }
 }

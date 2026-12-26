@@ -18,6 +18,9 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
+/** The user's current choices for one prayer's alert. */
+data class AlertSettings(val enabled: Boolean, val type: NotificationType)
+
 class NotificationController {
     companion object {
         const val PRAYER_NAME_KEY = "PRAYER_NAME"
@@ -78,6 +81,15 @@ class NotificationController {
         /** The sound the alert for [prayer] uses when [type] is the selected adhan sound. */
         fun alertType(prayer: Prayer, type: NotificationType): NotificationType {
             return if (prayer == Prayer.SHURUQ && type != NotificationType.SILENT) NotificationType.SHURUQ else type
+        }
+
+        /**
+         * The sound to use for an alert that is being delivered, or null if it was turned off. Falls
+         * back to [scheduledType] when the settings couldn't be read, so that the alert isn't lost.
+         */
+        internal fun alertTypeAtDelivery(prayer: Prayer, scheduledType: NotificationType, settings: AlertSettings?): NotificationType? {
+            if (settings == null) return scheduledType
+            return if (settings.enabled) alertType(prayer, settings.type) else null
         }
 
         /** The sounds whose channel is turned off in system settings, which blocks their alerts. */
