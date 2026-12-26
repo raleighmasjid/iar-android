@@ -29,32 +29,22 @@ import java.util.UUID
 
 class AlarmReceiver: BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val contentIntent = Intent(context, MainActivity::class.java)
-        val pendingIntent: PendingIntent = PendingIntent.getActivity(context, UUID.randomUUID().hashCode(), contentIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
         val prayerName = intent.getStringExtra(NotificationController.PRAYER_NAME_KEY) ?: return
         val typeName = intent.getStringExtra(NotificationController.NOTIFICATION_TYPE_KEY) ?: return
 
-        val appWidgetManager = AppWidgetManager.getInstance(context)
-        val appWidgetIds = appWidgetManager.getAppWidgetIds(
-            ComponentName(context, AppWidget::class.java)
-        )
-        if (!appWidgetIds.isEmpty()) {
-            val dataStoreManager = DataStoreManager(context)
-            val repository = com.madinaapps.iarmasjid.data.PrayerScheduleRepository(dataStoreManager)
-            val viewModel = PrayerTimesViewModel(context, repository)
-            runBlocking {
-                viewModel.loadData(cacheOnly = true)
-            }
-            for (appWidgetId in appWidgetIds) {
-                updateAppWidget(context, appWidgetManager, appWidgetId, viewModel)
-            }
+        // The alert goes first so that a slow or failing widget update can't hold it up
+        if (typeName != NotificationController.WIDGET_NOTIFICATION_TYPE) {
+            postAlert(context, prayerName, typeName)
         }
 
-        if (typeName == NotificationController.WIDGET_NOTIFICATION_TYPE) {
-            return
+        try {
+            updateWidgets(context)
+        } catch (e: Exception) {
+            Log.e("AlarmReceiver", "Unable to update widgets", e)
         }
+    }
 
+    private fun postAlert(context: Context, prayerName: String, typeName: String) {
         val prayer: Prayer
         val type: NotificationType
         try {
@@ -64,6 +54,9 @@ class AlarmReceiver: BroadcastReceiver() {
             Log.d("INFO", "Unable to parse extras $e")
             return
         }
+
+        val contentIntent = Intent(context, MainActivity::class.java)
+        val pendingIntent: PendingIntent = PendingIntent.getActivity(context, UUID.randomUUID().hashCode(), contentIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
         val title = if (prayer.notificationOffset() > 0) "${prayer.title()} is in ${prayer.notificationOffset()} minutes" else prayer.title()
 
@@ -80,8 +73,32 @@ class AlarmReceiver: BroadcastReceiver() {
             .setWhen(Instant.now().toEpochMilli())
         with(NotificationManagerCompat.from(context)) {
             if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-                notify(UUID.randomUUID().hashCode(), builder.build())
+                // Each prayer's alert replaces its previous one. Android drops new notifications
+                // once an app has 50 showing, so uncleared alerts must not pile up.
+                notify(PRAYER_ALERT_TAG, prayer.ordinal, builder.build())
             }
         }
+    }
+
+    private fun updateWidgets(context: Context) {
+        val appWidgetManager = AppWidgetManager.getInstance(context)
+        val appWidgetIds = appWidgetManager.getAppWidgetIds(
+            ComponentName(context, AppWidget::class.java)
+        )
+        if (appWidgetIds.isEmpty()) return
+
+        val dataStoreManager = DataStoreManager(context)
+        val repository = com.madinaapps.iarmasjid.data.PrayerScheduleRepository(dataStoreManager)
+        val viewModel = PrayerTimesViewModel(context, repository)
+        runBlocking {
+            viewModel.loadData(cacheOnly = true)
+        }
+        for (appWidgetId in appWidgetIds) {
+            updateAppWidget(context, appWidgetManager, appWidgetId, viewModel)
+        }
+    }
+
+    private companion object {
+        const val PRAYER_ALERT_TAG = "prayer_alert"
     }
 }

@@ -1,6 +1,7 @@
 package com.madinaapps.iarmasjid.composable.prayer
 
 import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -14,8 +15,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.PermissionState
@@ -47,14 +52,31 @@ fun PrayerDayView(prayerDay: PrayerDay?, current: PrayerTime?, showTaraweeh: Boo
 
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
 
-    val permissionState: PermissionState = rememberPermissionState(
-        permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-            android.Manifest.permission.POST_NOTIFICATIONS else android.Manifest.permission.INTERNET
-    )
+    val context = LocalContext.current
+    val activity = LocalActivity.current
 
-    LaunchedEffect(permissionState.status.isGranted) {
+    // Covers both the Android 13+ permission and the switch in system settings on older versions
+    var notificationsAllowed by remember {
+        mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
+    }
+
+    val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        android.Manifest.permission.POST_NOTIFICATIONS else android.Manifest.permission.INTERNET
+    val permissionState: PermissionState = rememberPermissionState(permission) { granted ->
+        // Once the user has declined twice, Android denies the request without showing anything
+        if (!granted && activity != null && !ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)) {
+            showPermissionAlert = true
+        }
+    }
+
+    LifecycleResumeEffect(permissionState.status.isGranted) {
+        notificationsAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose { }
+    }
+
+    LaunchedEffect(notificationsAllowed) {
         val prayer = pendingNotification
-        if (prayer != null && permissionState.status.isGranted) {
+        if (prayer != null && notificationsAllowed) {
             viewModel.setNotification(true, prayer)
             pendingNotification = null
         }
@@ -87,14 +109,14 @@ fun PrayerDayView(prayerDay: PrayerDay?, current: PrayerTime?, showTaraweeh: Boo
                 iqamah = prayerDay?.iqamahTime(prayer),
                 current = isCurrent(prayer),
                 displayAlarm = true,
-                notificationEnabled = notificationsEnabled[prayer] ?: false,
+                notificationEnabled = notificationsAllowed && notificationsEnabled[prayer] == true,
                 toggleAction = {
                     if (!it) {
                         viewModel.setNotification(false, prayer)
                     } else {
-                        if (permissionState.status.isGranted) {
+                        if (notificationsAllowed) {
                             viewModel.setNotification(true, prayer)
-                        } else if (permissionState.status.shouldShowRationale) {
+                        } else if (permissionState.status.isGranted || permissionState.status.shouldShowRationale) {
                             pendingNotification = prayer
                             showPermissionAlert = true
                         } else {

@@ -117,13 +117,23 @@ class NotificationController {
                 val pendingIntent: PendingIntent = PendingIntent.getBroadcast(context, index, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
                 if (event != null) {
-                    val contentIntent = Intent(context, MainActivity::class.java)
-                    val alarmIntent: PendingIntent = PendingIntent.getActivity(context, UUID.randomUUID().hashCode(), contentIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                    alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(event.notificationTime().toEpochMilli(), alarmIntent), pendingIntent)
+                    setAlarm(context, alarmManager, event.notificationTime().toEpochMilli(), pendingIntent)
                 } else {
                     alarmManager.cancel(pendingIntent)
                 }
             }
+        }
+
+        private fun setAlarm(context: Context, alarmManager: AlarmManager, triggerTime: Long, pendingIntent: PendingIntent) {
+            // Android 12 lets users turn off exact alarms, and setAlarmClock throws when they have.
+            // The alert can then arrive late, but it still arrives.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+                return
+            }
+            val contentIntent = Intent(context, MainActivity::class.java)
+            val alarmIntent: PendingIntent = PendingIntent.getActivity(context, UUID.randomUUID().hashCode(), contentIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerTime, alarmIntent), pendingIntent)
         }
     }
 }

@@ -13,10 +13,12 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.madinaapps.iarmasjid.data.DataStoreManager
 import com.madinaapps.iarmasjid.data.PrayerScheduleRepository
 import com.madinaapps.iarmasjid.model.NotificationType
 import com.madinaapps.iarmasjid.model.Prayer
+import com.madinaapps.iarmasjid.model.json.PrayerSchedule
 import com.madinaapps.iarmasjid.widget.AppWidget
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
@@ -25,6 +27,9 @@ class RefreshNotificationsWorker(private val appContext: Context, workerParams: 
     CoroutineWorker(appContext, workerParams) {
 
     companion object {
+        private const val SAVED_SCHEDULE_ONLY_KEY = "SAVED_SCHEDULE_ONLY"
+        private const val MAX_RETRIES = 5
+
         private fun periodicRequest(): PeriodicWorkRequest {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -46,6 +51,13 @@ class RefreshNotificationsWorker(private val appContext: Context, workerParams: 
                 .build()
         }
 
+        private fun savedScheduleRequest(): OneTimeWorkRequest {
+            return OneTimeWorkRequestBuilder<RefreshNotificationsWorker>()
+                .setInputData(workDataOf(SAVED_SCHEDULE_ONLY_KEY to true))
+                .addTag("SAVED_SCHEDULE_NOTIFICATIONS_WORKER")
+                .build()
+        }
+
         fun schedulePeriodic(context: Context) {
             WorkManager.getInstance(context)
                 .enqueueUniquePeriodicWork("DAILY_REFRESH_NOTIFICATIONS",
@@ -58,10 +70,38 @@ class RefreshNotificationsWorker(private val appContext: Context, workerParams: 
             WorkManager.getInstance(context)
                 .enqueue(oneTimeRequest())
         }
+
+        /**
+         * Restarting the device clears all alarms. This restores them from the saved schedule right
+         * away, without needing a connection, and then refreshes the schedule once there is one.
+         */
+        fun scheduleAfterRestart(context: Context) {
+            WorkManager.getInstance(context)
+                .beginWith(savedScheduleRequest())
+                .then(oneTimeRequest())
+                .enqueue()
+        }
     }
 
     override suspend fun doWork(): Result {
         val dataStoreManager = DataStoreManager(appContext = appContext)
+        val repository = PrayerScheduleRepository(dataStoreManager)
+
+        if (inputData.getBoolean(SAVED_SCHEDULE_ONLY_KEY, false)) {
+            scheduleNotifications(dataStoreManager, repository.getCachedPrayerSchedule())
+            return Result.success()
+        }
+
+        val scheduleResult = repository.fetchPrayerSchedule(forceRefresh = false)
+        scheduleNotifications(dataStoreManager, scheduleResult.getOrNull() ?: repository.getCachedPrayerSchedule())
+        return when {
+            scheduleResult.isSuccess -> Result.success()
+            runAttemptCount < MAX_RETRIES -> Result.retry()
+            else -> Result.failure()
+        }
+    }
+
+    private suspend fun scheduleNotifications(dataStoreManager: DataStoreManager, schedule: PrayerSchedule?) {
         val notificationsMap = dataStoreManager.getAllNotificationsEnabled().first()
         val enabledPrayers = Prayer.entries.filter { notificationsMap[it] == true }
         val appWidgetManager = AppWidgetManager.getInstance(appContext)
@@ -69,17 +109,10 @@ class RefreshNotificationsWorker(private val appContext: Context, workerParams: 
             ComponentName(appContext, AppWidget::class.java)
         )
         val widgetsEnabled = appWidgetIds.isNotEmpty()
-        val repository = PrayerScheduleRepository(dataStoreManager)
         val type: NotificationType = dataStoreManager.getNotificationType().first()
-        val scheduleResult = repository.fetchPrayerSchedule(forceRefresh = false)
-        if (scheduleResult.isSuccess) {
-            val prayerDays = scheduleResult.getOrNull()?.validDays() ?: emptyList()
-            if (prayerDays.isNotEmpty() && (enabledPrayers.isNotEmpty() || widgetsEnabled)) {
-                NotificationController.scheduleNotifications(appContext, type, prayerDays, enabledPrayers, widgetsEnabled)
-            }
-            return Result.success()
-        } else {
-            return Result.failure()
+        val prayerDays = schedule?.validDays() ?: emptyList()
+        if (prayerDays.isNotEmpty() && (enabledPrayers.isNotEmpty() || widgetsEnabled)) {
+            NotificationController.scheduleNotifications(appContext, type, prayerDays, enabledPrayers, widgetsEnabled)
         }
     }
 }

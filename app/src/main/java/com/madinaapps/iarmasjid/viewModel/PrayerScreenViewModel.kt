@@ -85,6 +85,8 @@ class PrayerScreenViewModel @Inject constructor(
         notificationJob?.cancel()
         notificationJob = viewModelScope.launch {
             delay(500)
+            // Scheduling with no days would cancel the alerts that are already set
+            if (prayerTimes.prayerDays.isEmpty()) return@launch
             val enabledPrayers = Prayer.entries.filter { notificationsEnabled.value[it] == true }
             val type = notificationType.value
             NotificationController.scheduleNotifications(context, type, prayerTimes.prayerDays, enabledPrayers, widgetIds().isNotEmpty())

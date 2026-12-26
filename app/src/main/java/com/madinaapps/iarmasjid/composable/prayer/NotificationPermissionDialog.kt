@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +62,9 @@ fun NotificationPermissionDialog(dismiss: () -> Unit, cancel: () -> Unit) {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                 intent.putExtra("android.provider.extra.APP_PACKAGE", context.packageName)
+                                context.startActivity(intent, null)
+                            } else {
+                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
                                 context.startActivity(intent, null)
                             }
                         }
