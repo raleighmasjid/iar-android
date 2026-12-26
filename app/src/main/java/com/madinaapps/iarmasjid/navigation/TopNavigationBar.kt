@@ -63,6 +63,7 @@ fun TopNavigationBar(
             Text(title(),
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         },

@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.viewinterop.AndroidView
+import com.madinaapps.iarmasjid.utils.isPdfUrl
+import com.madinaapps.iarmasjid.utils.openInBrowser
 
 /**
  * A wrapper around the Android View WebView to provide a basic WebView composable.
@@ -23,6 +25,8 @@ import androidx.compose.ui.viewinterop.AndroidView
  * the WebView back.
  * @param onCreated Called when the WebView is first created, this can be used to set additional
  * settings on the WebView.
+ * @param onNothingToShow Called when the first page turns out to be a file, such as a PDF, which
+ * is opened in the browser instead.
  * @param onPageStarted Called when the WebView starts loading a page. Forwarded event from the
  * WebViewClient.
  * @param onPageFinished Called when the WebView finishes loading a page. Forwarded event from the
@@ -37,6 +41,7 @@ fun WebView(
     modifier: Modifier = Modifier,
     captureBackPresses: Boolean = true,
     onCreated: (WebView) -> Unit = {},
+    onNothingToShow: () -> Unit = {},
     onError: (request: WebResourceRequest?, error: WebResourceError?) -> Unit = { _, _ -> }
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -57,6 +62,20 @@ fun WebView(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
+
+                // Files the WebView can't display, such as PDFs without a .pdf extension
+                setDownloadListener { fileUrl, _, _, _, _ ->
+                    state.isLoading = false
+                    if (URLUtil.isNetworkUrl(fileUrl)) {
+                        context.openInBrowser(fileUrl)
+                    }
+                    val currentUrl = url
+                    if (copyBackForwardList().size == 0 || currentUrl == null) {
+                        onNothingToShow()
+                    } else {
+                        state.content = WebContent.Url(currentUrl)
+                    }
+                }
 
                 webViewClient = object : WebViewClient() {
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -106,7 +125,7 @@ fun WebView(
                     }
 
                     fun utilShouldOverrideUrlLoading(view: WebView?, url: String): Boolean {
-                        if (URLUtil.isNetworkUrl(url) && !url.endsWith(".pdf")) {
+                        if (URLUtil.isNetworkUrl(url) && !isPdfUrl(url)) {
                             val content = WebContent.Url(url)
                             state.content = content
                         } else {
