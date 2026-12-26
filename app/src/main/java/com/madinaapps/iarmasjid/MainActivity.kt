@@ -2,8 +2,6 @@ package com.madinaapps.iarmasjid
 
 import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -24,7 +22,7 @@ import com.madinaapps.iarmasjid.utils.DayChangedBroadcastReceiver
 import com.madinaapps.iarmasjid.utils.NotificationController
 import com.madinaapps.iarmasjid.utils.NotificationLinkHandler
 import com.madinaapps.iarmasjid.utils.RefreshNotificationsWorker
-import com.madinaapps.iarmasjid.utils.openInBrowser
+import com.madinaapps.iarmasjid.utils.canAskForNotifications
 import com.madinaapps.iarmasjid.viewModel.NewsViewModel
 import com.madinaapps.iarmasjid.viewModel.PrayerScreenViewModel
 import com.madinaapps.iarmasjid.viewModel.QiblaViewModel
@@ -48,9 +46,10 @@ class MainActivity : ComponentActivity() {
         NotificationController.setupNotificationChannels(applicationContext)
 
         if (savedInstanceState == null) {
-            val openedFromLink = handleLink(intent)
-            if (!openedFromLink) {
-                requestNotificationPermission()
+            pendingWebDestination = NotificationLinkHandler.extractLink(intent)
+            // Once the user has declined, only turning on a prayer alert asks again
+            if (pendingWebDestination == null && canAskForNotifications()) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
 
@@ -70,30 +69,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleLink(intent)
-    }
-
-    private fun handleLink(intent: Intent?): Boolean {
-        val destination = NotificationLinkHandler.extractLink(intent) ?: return false
-        if (NotificationLinkHandler.opensInApp(destination.url)) {
-            pendingWebDestination = destination
-        } else {
-            openInBrowser(destination.url)
-        }
-        return true
-    }
-
-    /**
-     * Asks new users for permission to show announcements. Once they decline, Android reports that a
-     * rationale is needed (or ignores the request), so they aren't asked again on every launch.
-     */
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val permission = Manifest.permission.POST_NOTIFICATIONS
-        val isGranted = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
-        if (!isGranted && !shouldShowRequestPermissionRationale(permission)) {
-            notificationPermissionLauncher.launch(permission)
-        }
+        NotificationLinkHandler.extractLink(intent)?.let { pendingWebDestination = it }
     }
 
     override fun onResume() {

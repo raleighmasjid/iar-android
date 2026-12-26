@@ -36,16 +36,11 @@ class IarFirebaseMessagingService : FirebaseMessagingService() {
         val notification = remoteMessage.notification
         val data = remoteMessage.data
 
-        val title = notification?.title?.takeIf { it.isNotBlank() }
-            ?: data[NotificationLinkHandler.EXTRA_TITLE]?.takeIf { it.isNotBlank() }
-        val body = notification?.body?.takeIf { it.isNotBlank() }
-            ?: data["body"]?.takeIf { it.isNotBlank() }
-            ?: data["message"]?.takeIf { it.isNotBlank() }
-
-        val webDestination = NotificationLinkHandler.extractLink(
-            data = data,
-            notificationLink = notification?.link,
-            notificationTitle = title
+        val title = notification?.title ?: data[NotificationLinkHandler.TITLE_KEY]
+        val body = notification?.body ?: data["body"]
+        val webDestination = NotificationLinkHandler.parseLink(
+            link = data[NotificationLinkHandler.URL_KEY] ?: notification?.link?.toString(),
+            title = data[NotificationLinkHandler.TITLE_KEY] ?: title
         )
 
         if (title == null && body == null && webDestination == null) {
@@ -57,8 +52,8 @@ class IarFirebaseMessagingService : FirebaseMessagingService() {
         val contentIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             if (webDestination != null) {
-                putExtra(NotificationLinkHandler.EXTRA_URL, webDestination.url)
-                putExtra(NotificationLinkHandler.EXTRA_TITLE, webDestination.title)
+                putExtra(NotificationLinkHandler.URL_KEY, webDestination.url)
+                putExtra(NotificationLinkHandler.TITLE_KEY, webDestination.title)
             }
         }
 
@@ -122,12 +117,12 @@ class IarFirebaseMessagingService : FirebaseMessagingService() {
 
     private fun resolveChannelId(requestedChannelId: String?): String {
         if (requestedChannelId.isNullOrBlank()) {
-            return NotificationLinkHandler.GENERAL_CHANNEL_ID
+            return NotificationController.GENERAL_CHANNEL_ID
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
             if (manager.getNotificationChannel(requestedChannelId) == null) {
-                return NotificationLinkHandler.GENERAL_CHANNEL_ID
+                return NotificationController.GENERAL_CHANNEL_ID
             }
         }
         return requestedChannelId

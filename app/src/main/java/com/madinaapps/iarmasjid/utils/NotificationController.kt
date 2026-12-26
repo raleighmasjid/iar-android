@@ -9,6 +9,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.core.app.NotificationManagerCompat
 import com.madinaapps.iarmasjid.MainActivity
 import com.madinaapps.iarmasjid.model.NotificationEvent
 import com.madinaapps.iarmasjid.model.NotificationType
@@ -18,15 +19,14 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
-/** The user's current choices for one prayer's alert. */
-data class AlertSettings(val enabled: Boolean, val type: NotificationType)
-
 class NotificationController {
     companion object {
         const val PRAYER_NAME_KEY = "PRAYER_NAME"
         const val PRAYER_TIME_KEY = "PRAYER_TIME"
         const val NOTIFICATION_TYPE_KEY = "NOTIFICATION_TYPE"
         const val WIDGET_NOTIFICATION_TYPE = "WIDGET"
+
+        const val GENERAL_CHANNEL_ID = "general_notifications" // Must match manifest value
 
         private const val MAX_NOTIFICATIONS: Int = 42
 
@@ -37,12 +37,11 @@ class NotificationController {
                 NotificationType.entries.forEach { type ->
                     createChannel(type, context)
                 }
-                val channelId = "general_notifications" // Must match manifest value
                 val channelName = "General Notifications" // User-visible title in Settings
                 val channelDescription = "Important updates and announcements"
                 val importance = NotificationManager.IMPORTANCE_HIGH // Controls heads-up banner
 
-                val channel = NotificationChannel(channelId, channelName, importance).apply {
+                val channel = NotificationChannel(GENERAL_CHANNEL_ID, channelName, importance).apply {
                     description = channelDescription
                 }
 
@@ -83,17 +82,9 @@ class NotificationController {
             return if (prayer == Prayer.SHURUQ && type != NotificationType.SILENT) NotificationType.SHURUQ else type
         }
 
-        /**
-         * The sound to use for an alert that is being delivered, or null if it was turned off. Falls
-         * back to [scheduledType] when the settings couldn't be read, so that the alert isn't lost.
-         */
-        internal fun alertTypeAtDelivery(prayer: Prayer, scheduledType: NotificationType, settings: AlertSettings?): NotificationType? {
-            if (settings == null) return scheduledType
-            return if (settings.enabled) alertType(prayer, settings.type) else null
-        }
-
-        /** The sounds whose channel is turned off in system settings, which blocks their alerts. */
+        /** The sounds whose alerts are blocked in system settings. */
         fun blockedTypes(context: Context): Set<NotificationType> {
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return NotificationType.entries.toSet()
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return emptySet()
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             return NotificationType.entries.filter {

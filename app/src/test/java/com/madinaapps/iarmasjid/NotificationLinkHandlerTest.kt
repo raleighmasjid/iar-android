@@ -10,109 +10,45 @@ import org.junit.Test
 
 class NotificationLinkHandlerTest {
 
-    @Test
-    fun extractLink_usesUrlKeyAndTitleFromDataPayload() {
-        val result = NotificationLinkHandler.extractLink(
-            data = mapOf(
-                "url" to "https://raleighmasjid.org/ramadan",
-                "title" to "Ramadan Schedule"
-            )
-        )
+    private fun parse(link: String?, title: String? = null) = NotificationLinkHandler.parseLink(link, title)
 
+    @Test
+    fun parseLink_usesTheGivenTitleOrTheDefault() {
+        val url = "https://raleighmasjid.org/ramadan"
+        assertEquals(AppDestination.Web(url, "Ramadan Schedule"), parse(" $url ", "Ramadan Schedule"))
+        assertEquals(AppDestination.Web(url, NotificationLinkHandler.DEFAULT_WEB_TITLE), parse(url))
+        assertEquals(AppDestination.Web(url, NotificationLinkHandler.DEFAULT_WEB_TITLE), parse(url, " "))
+    }
+
+    @Test
+    fun parseLink_turnsCustomSchemeIntoWebLink() {
         assertEquals(
-            AppDestination.Web(
-                url = "https://raleighmasjid.org/ramadan",
-                title = "Ramadan Schedule"
-            ),
-            result
+            AppDestination.Web("https://raleighmasjid.org/events?category=youth&page=2#map", "Youth Event"),
+            parse("iarmasjid://raleighmasjid.org/events?category=youth&title=Youth%20Event&page=2#map")
         )
-    }
-
-    @Test
-    fun extractLink_fallsBackToLinkKeyAndDefaultTitle() {
-        val result = NotificationLinkHandler.extractLink(
-            data = mapOf("link" to "https://raleighmasjid.org/news/1")
-        )
-
         assertEquals(
-            AppDestination.Web(
-                url = "https://raleighmasjid.org/news/1",
-                title = NotificationLinkHandler.DEFAULT_WEB_TITLE
-            ),
-            result
+            AppDestination.Web("https://raleighmasjid.org/events", "Events"),
+            parse("iarmasjid://raleighmasjid.org/events?title=Events")
         )
+        assertEquals(AppDestination.Web("https://raleighmasjid.org", "Home"), parse("iarmasjid://raleighmasjid.org", "Home"))
     }
 
     @Test
-    fun extractLink_prefersUrlKeyOverLinkKey() {
-        val result = NotificationLinkHandler.extractLink(
-            data = mapOf(
-                "url" to "https://raleighmasjid.org/primary",
-                "link" to "https://raleighmasjid.org/secondary"
-            )
-        )
-
-        assertEquals("https://raleighmasjid.org/primary", result?.url)
+    fun parseLink_rejectsAnythingElse() {
+        listOf(null, "", "   ", "javascript:alert(1)", "file:///etc/passwd", "iarmasjid://open", "iarmasjid://").forEach {
+            assertNull(it, parse(it))
+        }
     }
 
     @Test
-    fun extractLink_usesNotificationTitleWhenDataTitleMissing() {
-        val result = NotificationLinkHandler.extractLink(
-            data = mapOf("url" to "https://raleighmasjid.org/event"),
-            notificationTitle = "Friday Khutbah"
-        )
-
-        assertEquals("Friday Khutbah", result?.title)
-    }
-
-    @Test
-    fun resolveUriString_handlesCustomSchemeWithUrlParam() {
-        val result = NotificationLinkHandler.resolveUriString(
-            "iarmasjid://open?url=https%3A%2F%2Fraleighmasjid.org%2Fdonate&title=Support%20IAR"
-        )
-
-        assertEquals(
-            AppDestination.Web(
-                url = "https://raleighmasjid.org/donate",
-                title = "Support IAR"
-            ),
-            result
-        )
-    }
-
-    @Test
-    fun resolveUriString_handlesCustomSchemeWithDomainHost() {
-        val result = NotificationLinkHandler.resolveUriString(
-            "iarmasjid://raleighmasjid.org/events?category=youth&title=Youth%20Event"
-        )
-
-        assertEquals(
-            AppDestination.Web(
-                url = "https://raleighmasjid.org/events?category=youth",
-                title = "Youth Event"
-            ),
-            result
-        )
-    }
-
-    @Test
-    fun resolveUriString_rejectsUnsafeOrInvalidSchemes() {
-        assertNull(NotificationLinkHandler.resolveUriString("javascript:alert(1)"))
-        assertNull(NotificationLinkHandler.resolveUriString("file:///etc/passwd"))
-        assertNull(NotificationLinkHandler.resolveUriString("iarmasjid://open?url=javascript:alert(1)"))
-        assertNull(NotificationLinkHandler.resolveUriString("   "))
-        assertNull(NotificationLinkHandler.resolveUriString(null))
-    }
-
-    @Test
-    fun resolveUriString_escapesCharactersBrowsersAccept() {
+    fun parseLink_escapesCharactersBrowsersAccept() {
         assertEquals(
             "https://raleighmasjid.org/a%20b?tags=x%7Cy&off=50%25",
-            NotificationLinkHandler.resolveUriString("https://raleighmasjid.org/a b?tags=x|y&off=50%")?.url
+            parse("https://raleighmasjid.org/a b?tags=x|y&off=50%")?.url
         )
         assertEquals(
-            "https://raleighmasjid.org/a%20b",
-            NotificationLinkHandler.resolveUriString("iarmasjid://open?url=https%3A%2F%2Fraleighmasjid.org%2Fa%20b")?.url
+            AppDestination.Web("https://raleighmasjid.org/a%20b", "50% off"),
+            parse("iarmasjid://raleighmasjid.org/a b?title=50% off")
         )
     }
 

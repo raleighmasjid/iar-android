@@ -12,7 +12,7 @@ class BootReceiver: BroadcastReceiver() {
             return
         }
 
-        RefreshNotificationsWorker.scheduleAfterRestart(context)
+        RefreshNotificationsWorker.scheduleOneTime(context)
         RefreshNotificationsWorker.schedulePeriodic(context)
     }
 }

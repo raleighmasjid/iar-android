@@ -146,7 +146,7 @@ fun WebView(
                                     val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
                                     val fallbackUrl = intent.getStringExtra("browser_fallback_url")
                                     if (fallbackUrl != null && URLUtil.isNetworkUrl(fallbackUrl)) {
-                                        return utilShouldOverrideUrlLoading(view, fallbackUrl)
+                                        context.openInBrowser(fallbackUrl)
                                     }
                                 }
                             }

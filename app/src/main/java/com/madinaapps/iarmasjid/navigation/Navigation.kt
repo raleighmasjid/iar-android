@@ -66,28 +66,25 @@ fun Navigation(
         insets.isAppearanceLightStatusBars = (navBackStackEntry?.destination?.hasRoute(AppDestination.Prayer::class) != true && !darkMode)
     }
 
-    LaunchedEffect(pendingWebDestination) {
-        val destination = pendingWebDestination ?: return@LaunchedEffect
-        if (navController.currentBackStackEntry?.destination?.hasRoute(AppDestination.Web::class) == true) {
-            navController.navigate(destination) {
-                popUpTo<AppDestination.Web> {
-                    inclusive = true
-                }
-                launchSingleTop = true
-            }
-        } else {
-            navController.navigate(AppDestination.NewsTab) {
-                navController.graph.startDestinationRoute?.let { route ->
-                    popUpTo(route) {
-                        saveState = true
-                    }
-                }
-                launchSingleTop = true
-                restoreState = false
-            }
-            navController.navigate(destination)
+    fun openLink(destination: AppDestination.Web, switchToNews: Boolean = false) {
+        if (!NotificationLinkHandler.opensInApp(destination.url)) {
+            view.context.openInBrowser(destination.url)
+            return
         }
-        onWebDestinationConsumed()
+        if (switchToNews) {
+            navController.navigate(AppDestination.NewsTab) {
+                popUpTo<AppDestination.Prayer> { saveState = true }
+                launchSingleTop = true
+            }
+        }
+        navController.navigate(destination)
+    }
+
+    LaunchedEffect(pendingWebDestination) {
+        if (pendingWebDestination != null) {
+            openLink(pendingWebDestination, switchToNews = true)
+            onWebDestinationConsumed()
+        }
     }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -141,11 +138,7 @@ fun Navigation(
                     }
                 ) {
                     NewsScreen(newsViewModel, innerPadding) {
-                        if (NotificationLinkHandler.opensInApp(it.url)) {
-                            navController.navigate(it)
-                        } else {
-                            view.context.openInBrowser(it.url)
-                        }
+                        openLink(it)
                     }
                 }
 

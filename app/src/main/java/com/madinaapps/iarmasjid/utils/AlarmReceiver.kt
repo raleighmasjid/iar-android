@@ -24,23 +24,11 @@ import com.madinaapps.iarmasjid.widget.AppWidget
 import com.madinaapps.iarmasjid.widget.updateAppWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.time.Instant
 import java.util.UUID
-
-/** Runs [block], treating both an error and taking longer than [timeoutMillis] as a failure. */
-internal suspend fun <T> resultWithin(timeoutMillis: Long, block: suspend () -> T): Result<T> {
-    return try {
-        Result.success(withTimeout(timeoutMillis) { block() })
-    } catch (e: Exception) {
-        currentCoroutineContext().ensureActive()
-        Result.failure(e)
-    }
-}
 
 class AlarmReceiver: BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -56,8 +44,9 @@ class AlarmReceiver: BroadcastReceiver() {
                 if (typeName != NotificationController.WIDGET_NOTIFICATION_TYPE) {
                     postAlert(appContext, prayerName, typeName, prayerTime?.let(Instant::ofEpochMilli))
                 }
-                resultWithin(WIDGET_TIMEOUT_MILLIS) { updateWidgets(appContext) }
-                    .onFailure { Log.e("AlarmReceiver", "Unable to update widgets", it) }
+                withTimeout(WIDGET_TIMEOUT_MILLIS) { updateWidgets(appContext) }
+            } catch (e: Exception) {
+                Log.e("AlarmReceiver", "Unable to finish the alarm for $prayerName", e)
             } finally {
                 pendingResult.finish()
             }
@@ -75,11 +64,11 @@ class AlarmReceiver: BroadcastReceiver() {
             return
         }
 
-        // A late alarm isn't updated when the settings change, so check them now
-        val settings = resultWithin(SETTINGS_TIMEOUT_MILLIS) { readSettings(context, prayer) }
-            .onFailure { Log.e("AlarmReceiver", "Unable to read the settings for $prayer", it) }
-            .getOrNull()
-        val type = NotificationController.alertTypeAtDelivery(prayer, scheduledType, settings) ?: return
+        // A late alarm isn't updated when the settings change, so check them now. If they can't be
+        // read, post the alert the way it was scheduled.
+        val settings = readSettings(context, prayer) ?: AlertSettings(enabled = true, sound = scheduledType)
+        if (!settings.enabled) return
+        val type = NotificationController.alertType(prayer, settings.sound)
         val title = NotificationController.alertTitle(prayer, prayerTime, Instant.now()) ?: return
 
         val contentIntent = Intent(context, MainActivity::class.java)
@@ -105,12 +94,21 @@ class AlarmReceiver: BroadcastReceiver() {
         }
     }
 
-    private suspend fun readSettings(context: Context, prayer: Prayer): AlertSettings {
+    private data class AlertSettings(val enabled: Boolean, val sound: NotificationType)
+
+    private suspend fun readSettings(context: Context, prayer: Prayer): AlertSettings? {
         val dataStoreManager = DataStoreManager(context)
-        return AlertSettings(
-            enabled = dataStoreManager.getNotificationEnabled(prayer).first(),
-            type = dataStoreManager.getNotificationType().first()
-        )
+        return try {
+            withTimeout(SETTINGS_TIMEOUT_MILLIS) {
+                AlertSettings(
+                    enabled = dataStoreManager.getNotificationEnabled(prayer).first(),
+                    sound = dataStoreManager.getNotificationType().first()
+                )
+            }
+        } catch (e: Exception) {
+            Log.e("AlarmReceiver", "Unable to read the settings for $prayer", e)
+            null
+        }
     }
 
     private suspend fun updateWidgets(context: Context) {

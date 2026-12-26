@@ -18,7 +18,7 @@ class DateUtilsTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         // Adhan time for 'asr for February 1st, 2022 is 3:21 PM
         val correctAdhanDateTimeString = "2022-02-01T15:21:00-05:00"
-        val formatter = SimpleDateFormat("y-L-d'T'HH:mm:ssX")
+        val formatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssX")
         val date = formatter.parse(correctAdhanDateTimeString) // This should say:  Feb 01 15:21:00 EST 2022
 
         val expected = if (DateFormat.is24HourFormat(context)) "15:21" else "3:21 PM"

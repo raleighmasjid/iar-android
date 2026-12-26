@@ -13,7 +13,6 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import com.madinaapps.iarmasjid.data.DataStoreManager
 import com.madinaapps.iarmasjid.data.PrayerScheduleRepository
 import com.madinaapps.iarmasjid.model.NotificationType
@@ -27,7 +26,6 @@ class RefreshNotificationsWorker(private val appContext: Context, workerParams: 
     CoroutineWorker(appContext, workerParams) {
 
     companion object {
-        private const val SAVED_SCHEDULE_ONLY_KEY = "SAVED_SCHEDULE_ONLY"
         private const val MAX_RETRIES = 5
 
         private fun periodicRequest(): PeriodicWorkRequest {
@@ -41,20 +39,13 @@ class RefreshNotificationsWorker(private val appContext: Context, workerParams: 
                 .build()
         }
 
+        /**
+         * Doesn't wait for a connection. Restarting the device clears all alarms, and without a
+         * connection they can still be restored from the saved schedule.
+         */
         private fun oneTimeRequest(): OneTimeWorkRequest {
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .build()
             return OneTimeWorkRequestBuilder<RefreshNotificationsWorker>()
-                .setConstraints(constraints)
                 .addTag("ONETIME_REFRESH_NOTIFICATIONS_WORKER")
-                .build()
-        }
-
-        private fun savedScheduleRequest(): OneTimeWorkRequest {
-            return OneTimeWorkRequestBuilder<RefreshNotificationsWorker>()
-                .setInputData(workDataOf(SAVED_SCHEDULE_ONLY_KEY to true))
-                .addTag("SAVED_SCHEDULE_NOTIFICATIONS_WORKER")
                 .build()
         }
 
@@ -70,27 +61,11 @@ class RefreshNotificationsWorker(private val appContext: Context, workerParams: 
             WorkManager.getInstance(context)
                 .enqueue(oneTimeRequest())
         }
-
-        /**
-         * Restarting the device clears all alarms. This restores them from the saved schedule right
-         * away, without needing a connection, and then refreshes the schedule once there is one.
-         */
-        fun scheduleAfterRestart(context: Context) {
-            WorkManager.getInstance(context)
-                .beginWith(savedScheduleRequest())
-                .then(oneTimeRequest())
-                .enqueue()
-        }
     }
 
     override suspend fun doWork(): Result {
         val dataStoreManager = DataStoreManager(appContext = appContext)
         val repository = PrayerScheduleRepository(dataStoreManager)
-
-        if (inputData.getBoolean(SAVED_SCHEDULE_ONLY_KEY, false)) {
-            scheduleNotifications(dataStoreManager, repository.getCachedPrayerSchedule())
-            return Result.success()
-        }
 
         val scheduleResult = repository.fetchPrayerSchedule(forceRefresh = false)
         scheduleNotifications(dataStoreManager, scheduleResult.getOrNull() ?: repository.getCachedPrayerSchedule())
