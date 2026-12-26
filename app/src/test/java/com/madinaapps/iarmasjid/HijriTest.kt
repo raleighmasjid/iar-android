@@ -10,6 +10,6 @@ class HijriTest {
     fun isfomatted() {
 
         val randomHijriDate = Hijri(2, 8, 1443, "Sha'aban")
-        Assert.assertEquals("Sha'aban 2, 1443 h", randomHijriDate.fomatted())
+        Assert.assertEquals("Sha'aban 2, 1443\u00A0h", randomHijriDate.fomatted())
     }
 }

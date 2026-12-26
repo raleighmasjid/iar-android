@@ -2,12 +2,16 @@ package com.madinaapps.iarmasjid
 
 import org.junit.Assert
 import org.junit.Test
+import com.madinaapps.iarmasjid.model.NotificationEvent
 import com.madinaapps.iarmasjid.model.Prayer
 import com.madinaapps.iarmasjid.model.PrayerTime
 import java.text.SimpleDateFormat
 import java.time.Instant
 
 class PrayerTimeTest {
+
+    private fun PrayerTime.notificationTime() =
+        NotificationEvent(prayer, adhan, iqamah, widgetOnly = false).notificationTime()
 
     @Test
     fun isNotificationTimeAccurate() {

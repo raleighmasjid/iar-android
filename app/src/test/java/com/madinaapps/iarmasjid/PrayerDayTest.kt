@@ -4,6 +4,7 @@ import org.junit.Assert
 import org.junit.Test
 import com.madinaapps.iarmasjid.api.ApiClient
 import com.madinaapps.iarmasjid.api.decodeList
+import com.madinaapps.iarmasjid.model.NotificationEvent
 import com.madinaapps.iarmasjid.model.Prayer
 import com.madinaapps.iarmasjid.model.json.PrayerDay
 import com.madinaapps.iarmasjid.model.PrayerTime
@@ -137,7 +138,7 @@ class PrayerDayTest {
         val testCurrentTime = formatter.parse(currentDateTimeString)
         val correctPrayer = Prayer.ISHA
 
-        Assert.assertEquals(correctPrayer, prayerDays!![0].currentPrayer(testCurrentTime!!))
+        Assert.assertEquals(correctPrayer, prayerDays!![0].currentPrayer(testCurrentTime!!)?.prayer)
     }
 
     @Test
@@ -162,7 +163,7 @@ class PrayerDayTest {
         val testCurrentTime = formatter.parse(currentDateTimeString)
         val correctPrayer = Prayer.MAGHRIB
 
-        Assert.assertEquals(correctPrayer, prayerDays!![0].currentPrayer(testCurrentTime!!))
+        Assert.assertEquals(correctPrayer, prayerDays!![0].currentPrayer(testCurrentTime!!)?.prayer)
     }
 
     @Test
@@ -175,7 +176,7 @@ class PrayerDayTest {
         val testCurrentTime = formatter.parse(currentDateTimeString)
         val correctPrayer = Prayer.ASR
 
-        Assert.assertEquals(correctPrayer, prayerDays!![0].currentPrayer(testCurrentTime!!))
+        Assert.assertEquals(correctPrayer, prayerDays!![0].currentPrayer(testCurrentTime!!)?.prayer)
     }
 
     @Test
@@ -188,7 +189,7 @@ class PrayerDayTest {
         val testCurrentTime = formatter.parse(currentDateTimeString)
         val correctPrayer = Prayer.DHUHR
 
-        Assert.assertEquals(correctPrayer, prayerDays!![0].currentPrayer(testCurrentTime!!))
+        Assert.assertEquals(correctPrayer, prayerDays!![0].currentPrayer(testCurrentTime!!)?.prayer)
     }
 
     @Test
@@ -201,7 +202,7 @@ class PrayerDayTest {
         val testCurrentTime = formatter.parse(currentDateTimeString)
         val correctPrayer = Prayer.SHURUQ
 
-        Assert.assertEquals(correctPrayer, prayerDays!![0].currentPrayer(testCurrentTime!!))
+        Assert.assertEquals(correctPrayer, prayerDays!![0].currentPrayer(testCurrentTime!!)?.prayer)
     }
 
     @Test
@@ -214,7 +215,7 @@ class PrayerDayTest {
         val testCurrentTime = formatter.parse(currentDateTimeString)
         val correctPrayer = Prayer.FAJR
 
-        Assert.assertEquals(correctPrayer, prayerDays!![0].currentPrayer(testCurrentTime!!))
+        Assert.assertEquals(correctPrayer, prayerDays!![0].currentPrayer(testCurrentTime!!)?.prayer)
     }
 
     @Test
@@ -228,6 +229,9 @@ class PrayerDayTest {
 
         Assert.assertNull(prayerDays!![0].currentPrayer(testCurrentTime!!))
     }
+
+    private fun PrayerTime.notificationTime() =
+        NotificationEvent(prayer, adhan, iqamah, widgetOnly = false).notificationTime()
 
     private val testJSON =
         """
