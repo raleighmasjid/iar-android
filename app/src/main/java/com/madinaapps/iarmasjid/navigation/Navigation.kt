@@ -33,7 +33,7 @@ import com.madinaapps.iarmasjid.composable.qibla.QiblaScreen
 import com.madinaapps.iarmasjid.composable.web.WebContent
 import com.madinaapps.iarmasjid.composable.web.WebScreen
 import com.madinaapps.iarmasjid.composable.web.WebViewState
-import com.madinaapps.iarmasjid.utils.isPdfUrl
+import com.madinaapps.iarmasjid.utils.NotificationLinkHandler
 import com.madinaapps.iarmasjid.utils.openInBrowser
 import com.madinaapps.iarmasjid.viewModel.NewsViewModel
 import com.madinaapps.iarmasjid.viewModel.PrayerScreenViewModel
@@ -141,10 +141,10 @@ fun Navigation(
                     }
                 ) {
                     NewsScreen(newsViewModel, innerPadding) {
-                        if (isPdfUrl(it.url)) {
-                            view.context.openInBrowser(it.url)
-                        } else {
+                        if (NotificationLinkHandler.opensInApp(it.url)) {
                             navController.navigate(it)
+                        } else {
+                            view.context.openInBrowser(it.url)
                         }
                     }
                 }

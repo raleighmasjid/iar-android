@@ -22,6 +22,7 @@ import com.madinaapps.iarmasjid.ui.theme.AppColors
 import com.madinaapps.iarmasjid.viewModel.PrayerTimesViewModel
 import com.madinaapps.iarmasjid.widget.AppWidget
 import com.madinaapps.iarmasjid.widget.updateAppWidget
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
 import java.util.UUID
@@ -34,7 +35,8 @@ class AlarmReceiver: BroadcastReceiver() {
 
         // The alert goes first so that a slow or failing widget update can't hold it up
         if (typeName != NotificationController.WIDGET_NOTIFICATION_TYPE) {
-            postAlert(context, prayerName, typeName)
+            val prayerTime = intent.getLongExtra(NotificationController.PRAYER_TIME_KEY, 0L).takeIf { it > 0 }
+            postAlert(context, prayerName, typeName, prayerTime?.let(Instant::ofEpochMilli))
         }
 
         try {
@@ -44,7 +46,7 @@ class AlarmReceiver: BroadcastReceiver() {
         }
     }
 
-    private fun postAlert(context: Context, prayerName: String, typeName: String) {
+    private fun postAlert(context: Context, prayerName: String, typeName: String, prayerTime: Instant?) {
         val prayer: Prayer
         val type: NotificationType
         try {
@@ -55,10 +57,11 @@ class AlarmReceiver: BroadcastReceiver() {
             return
         }
 
+        if (!isAlertEnabled(context, prayer)) return
+        val title = NotificationController.alertTitle(prayer, prayerTime, Instant.now()) ?: return
+
         val contentIntent = Intent(context, MainActivity::class.java)
         val pendingIntent: PendingIntent = PendingIntent.getActivity(context, UUID.randomUUID().hashCode(), contentIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
-        val title = if (prayer.notificationOffset() > 0) "${prayer.title()} is in ${prayer.notificationOffset()} minutes" else prayer.title()
 
         val builder = NotificationCompat.Builder(context, type.channelId())
             .setContentTitle(title)
@@ -77,6 +80,16 @@ class AlarmReceiver: BroadcastReceiver() {
                 // once an app has 50 showing, so uncleared alerts must not pile up.
                 notify(PRAYER_ALERT_TAG, prayer.ordinal, builder.build())
             }
+        }
+    }
+
+    /** The alarm can outlive the setting if it was turned off while no schedule was loaded. */
+    private fun isAlertEnabled(context: Context, prayer: Prayer): Boolean {
+        return try {
+            runBlocking { DataStoreManager(context).getNotificationEnabled(prayer).first() }
+        } catch (e: Exception) {
+            Log.e("AlarmReceiver", "Unable to read the setting for $prayer", e)
+            true
         }
     }
 

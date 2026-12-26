@@ -19,14 +19,13 @@ object NotificationLinkHandler {
 
     /**
      * Any app or web page can send us a link, and the in-app web screen doesn't show the address,
-     * so only our own site opens there. Everything else should open in the browser.
+     * so only our own site opens there, over https. Everything else should open in the browser.
      */
     fun opensInApp(url: String): Boolean {
         val uri = parseUri(url) ?: return false
-        val scheme = uri.scheme?.lowercase()
         val host = uri.host?.lowercase() ?: return false
         val isTrusted = host == TRUSTED_DOMAIN || host.endsWith(".$TRUSTED_DOMAIN")
-        return (scheme == "https" || scheme == "http") && isTrusted && uri.rawUserInfo == null && !isPdfUrl(url)
+        return uri.scheme.equals("https", ignoreCase = true) && isTrusted && uri.rawUserInfo == null && !isPdfUrl(url)
     }
 
     fun extractLink(intent: Intent?): AppDestination.Web? {

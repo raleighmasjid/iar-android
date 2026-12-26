@@ -23,10 +23,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import com.madinaapps.iarmasjid.model.NotificationType
+import com.madinaapps.iarmasjid.utils.NotificationController
 
+/**
+ * @param blockedType The sound whose channel is turned off, or null if all notifications are.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotificationPermissionDialog(dismiss: () -> Unit, cancel: () -> Unit) {
+fun NotificationPermissionDialog(blockedType: NotificationType?, dismiss: () -> Unit, cancel: () -> Unit) {
     val context = LocalContext.current
 
     BasicAlertDialog(
@@ -46,7 +51,12 @@ fun NotificationPermissionDialog(dismiss: () -> Unit, cancel: () -> Unit) {
                         .semantics { heading() },
                     style = MaterialTheme.typography.titleLarge
                 )
-                Text("Please enable notification permissions to turn on prayer alerts.",
+                Text(
+                    if (blockedType == null) {
+                        "Please enable notification permissions to turn on prayer alerts."
+                    } else {
+                        "Please enable \"${NotificationController.channelName(blockedType)}\" notifications to turn on this alert."
+                    },
                     modifier = Modifier
                         .padding(bottom = 24.dp))
 
@@ -60,8 +70,13 @@ fun NotificationPermissionDialog(dismiss: () -> Unit, cancel: () -> Unit) {
                         onClick = {
                             dismiss()
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                intent.putExtra("android.provider.extra.APP_PACKAGE", context.packageName)
+                                val intent = if (blockedType == null) {
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                } else {
+                                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_CHANNEL_ID, blockedType.channelId())
+                                }
+                                intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                                 context.startActivity(intent, null)
                             } else {
                                 val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())

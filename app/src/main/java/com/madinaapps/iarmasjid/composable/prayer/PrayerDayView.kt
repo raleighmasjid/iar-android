@@ -30,6 +30,7 @@ import com.google.accompanist.permissions.shouldShowRationale
 import com.madinaapps.iarmasjid.model.Prayer
 import com.madinaapps.iarmasjid.model.PrayerTime
 import com.madinaapps.iarmasjid.model.json.PrayerDay
+import com.madinaapps.iarmasjid.utils.NotificationController
 import com.madinaapps.iarmasjid.viewModel.SettingsViewModel
 
 @Composable
@@ -52,12 +53,20 @@ fun PrayerDayView(prayerDay: PrayerDay?, current: PrayerTime?, showTaraweeh: Boo
 
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
 
+    val notificationType by viewModel.notificationType.collectAsStateWithLifecycle()
+
     val context = LocalContext.current
     val activity = LocalActivity.current
 
     // Covers both the Android 13+ permission and the switch in system settings on older versions
     var notificationsAllowed by remember {
         mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
+    }
+    // Each sound has its own channel, which can be turned off while other notifications stay on
+    var blockedTypes by remember { mutableStateOf(NotificationController.blockedTypes(context)) }
+
+    fun isChannelBlocked(prayer: Prayer): Boolean {
+        return NotificationController.alertType(prayer, notificationType) in blockedTypes
     }
 
     val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
@@ -71,12 +80,13 @@ fun PrayerDayView(prayerDay: PrayerDay?, current: PrayerTime?, showTaraweeh: Boo
 
     LifecycleResumeEffect(permissionState.status.isGranted) {
         notificationsAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        blockedTypes = NotificationController.blockedTypes(context)
         onPauseOrDispose { }
     }
 
-    LaunchedEffect(notificationsAllowed) {
+    LaunchedEffect(notificationsAllowed, blockedTypes) {
         val prayer = pendingNotification
-        if (prayer != null && notificationsAllowed) {
+        if (prayer != null && notificationsAllowed && !isChannelBlocked(prayer)) {
             viewModel.setNotification(true, prayer)
             pendingNotification = null
         }
@@ -84,6 +94,9 @@ fun PrayerDayView(prayerDay: PrayerDay?, current: PrayerTime?, showTaraweeh: Boo
 
     if (showPermissionAlert) {
         NotificationPermissionDialog(
+            blockedType = pendingNotification
+                ?.takeIf { notificationsAllowed && isChannelBlocked(it) }
+                ?.let { NotificationController.alertType(it, notificationType) },
             dismiss = { showPermissionAlert = false},
             cancel = {
                 showPermissionAlert = false
@@ -109,12 +122,12 @@ fun PrayerDayView(prayerDay: PrayerDay?, current: PrayerTime?, showTaraweeh: Boo
                 iqamah = prayerDay?.iqamahTime(prayer),
                 current = isCurrent(prayer),
                 displayAlarm = true,
-                notificationEnabled = notificationsAllowed && notificationsEnabled[prayer] == true,
+                notificationEnabled = notificationsAllowed && !isChannelBlocked(prayer) && notificationsEnabled[prayer] == true,
                 toggleAction = {
                     if (!it) {
                         viewModel.setNotification(false, prayer)
                     } else {
-                        if (notificationsAllowed) {
+                        if (notificationsAllowed && !isChannelBlocked(prayer)) {
                             viewModel.setNotification(true, prayer)
                         } else if (permissionState.status.isGranted || permissionState.status.shouldShowRationale) {
                             pendingNotification = prayer

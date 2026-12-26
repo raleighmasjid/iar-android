@@ -137,4 +137,10 @@ class NotificationLinkHandlerTest {
         assertFalse(NotificationLinkHandler.opensInApp("https://raleighmasjid.org/Ramadan.PDF?v=2#page=1"))
         assertTrue(NotificationLinkHandler.opensInApp("https://raleighmasjid.org/view?file=ramadan.pdf"))
     }
+
+    @Test
+    fun opensInApp_requiresHttps() {
+        assertTrue(NotificationLinkHandler.opensInApp("HTTPS://raleighmasjid.org/events"))
+        assertFalse(NotificationLinkHandler.opensInApp("http://raleighmasjid.org/events"))
+    }
 }
