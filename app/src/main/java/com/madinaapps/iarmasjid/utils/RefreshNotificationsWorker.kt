@@ -61,14 +61,30 @@ class RefreshNotificationsWorker(private val appContext: Context, workerParams: 
             WorkManager.getInstance(context)
                 .enqueue(oneTimeRequest())
         }
+
+        /**
+         * Sets the alarms from the [saved] schedule before fetching a new one. After a restart there
+         * are no alarms, so a prayer that came in during a slow fetch would otherwise get no alert.
+         */
+        internal suspend fun refreshAlarms(
+            saved: PrayerSchedule?,
+            fetch: suspend () -> kotlin.Result<PrayerSchedule>,
+            setAlarms: suspend (PrayerSchedule) -> Unit
+        ): kotlin.Result<PrayerSchedule> {
+            saved?.let { setAlarms(it) }
+            return fetch().onSuccess { setAlarms(it) }
+        }
     }
 
     override suspend fun doWork(): Result {
         val dataStoreManager = DataStoreManager(appContext = appContext)
         val repository = PrayerScheduleRepository(dataStoreManager)
 
-        val scheduleResult = repository.fetchPrayerSchedule(forceRefresh = false)
-        scheduleNotifications(dataStoreManager, scheduleResult.getOrNull() ?: repository.getCachedPrayerSchedule())
+        val scheduleResult = refreshAlarms(
+            saved = repository.getCachedPrayerSchedule(),
+            fetch = { repository.fetchPrayerSchedule(forceRefresh = false) },
+            setAlarms = { scheduleNotifications(dataStoreManager, it) }
+        )
         return when {
             scheduleResult.isSuccess -> Result.success()
             runAttemptCount < MAX_RETRIES -> Result.retry()
@@ -76,7 +92,7 @@ class RefreshNotificationsWorker(private val appContext: Context, workerParams: 
         }
     }
 
-    private suspend fun scheduleNotifications(dataStoreManager: DataStoreManager, schedule: PrayerSchedule?) {
+    private suspend fun scheduleNotifications(dataStoreManager: DataStoreManager, schedule: PrayerSchedule) {
         val notificationsMap = dataStoreManager.getAllNotificationsEnabled().first()
         val enabledPrayers = Prayer.entries.filter { notificationsMap[it] == true }
         val appWidgetManager = AppWidgetManager.getInstance(appContext)
@@ -85,7 +101,7 @@ class RefreshNotificationsWorker(private val appContext: Context, workerParams: 
         )
         val widgetsEnabled = appWidgetIds.isNotEmpty()
         val type: NotificationType = dataStoreManager.getNotificationType().first()
-        val prayerDays = schedule?.validDays() ?: emptyList()
+        val prayerDays = schedule.validDays()
         if (prayerDays.isNotEmpty() && (enabledPrayers.isNotEmpty() || widgetsEnabled)) {
             NotificationController.scheduleNotifications(appContext, type, prayerDays, enabledPrayers, widgetsEnabled)
         }

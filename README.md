@@ -90,7 +90,7 @@ Prayer notifications are scheduled on the device with `AlarmManager` and don't d
 - `NotificationController` decides which alarms to set and cancel. Each prayer on each day has its own alarm, so refreshing the schedule updates it instead of adding another.
 - `AlarmReceiver` runs when an alarm goes off. It checks the current settings, posts the notification and updates the widget.
 - `RefreshNotificationsWorker` refreshes the schedule and alarms about once a day, and after a restart.
-- `BootReceiver` starts that refresh after a restart, because Android clears all alarms. Without a connection, the alarms are restored from the cached schedule.
+- `BootReceiver` starts that refresh after a restart, because Android clears all alarms. The alarms are restored from the cached schedule first, so they don't wait for a connection.
 
 The app sets alarms for up to 42 upcoming events, which covers every prayer for a week. The schedule is also updated whenever the app loads prayer times or a notification setting changes.
 
