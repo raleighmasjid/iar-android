@@ -20,12 +20,14 @@ fun FridayScheduleView(fridayPrayers: List<FridayPrayer>) {
         modifier = Modifier.padding(bottom = 32.dp)
     ) {
         Campus.entries.forEach { campus ->
+            val campusPrayers = fridayPrayers.filter { it.campus == campus }
+            if (campusPrayers.isEmpty()) return@forEach
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Jummah @ ${campus.campusName()}",
                     color = MaterialTheme.colorScheme.onBackground,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.SemiBold)
-                fridayPrayers.filter { it.campus == campus }.forEach {
+                campusPrayers.forEach {
                     KhutbaView(it)
                 }
             }

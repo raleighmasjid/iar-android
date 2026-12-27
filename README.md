@@ -33,13 +33,7 @@ Git ignores the two configuration files below, and **the project doesn't build w
 
 ### Command line
 
-Building from the command line needs JDK 17 or later. Git also ignores `gradle-wrapper.jar`, so `./gradlew` doesn't work in a new clone. After adding the files above, create it once with an [installed copy of Gradle](https://gradle.org/install/):
-
-```bash
-gradle wrapper --gradle-version 9.9.3
-```
-
-Use the version in `gradle/wrapper/gradle-wrapper.properties`. Then build the app with:
+Building from the command line needs JDK 17 or later. After adding the files above, build the app with:
 
 ```bash
 ./gradlew assembleDebug
@@ -161,7 +155,7 @@ The app reads two public JSON endpoints on `raleighmasjid.org`. Both are `GET` r
 
 - `iqamah.taraweeh` is optional.
 - `time` is shown exactly as sent.
-- `campus` is `atwater` or `page`. **Friday prayers at any other campus are shown under Atwater St**, so update the app before adding one to the API.
+- `campus` is `atwater` or `page`. Friday prayers at any other campus aren't shown until the app is updated to support it.
 
 ### News
 
@@ -182,23 +176,21 @@ The app reads two public JSON endpoints on `raleighmasjid.org`. Both are `GET` r
         "image": null
       }
     ]
-  },
-  "events": []
+  }
 }
 ```
 
 - `special` and `featured` are optional and have the same fields as a post. `special` is highlighted at the top of the list, and `featured` is shown first among the posts.
 - `image` is optional.
 - `id` is used to track which posts have been read.
-- `events` must be present, although the app doesn't show it. An empty list is fine. The fields of an event are in `model/json/Event.kt`.
 
-Both responses can include fields the app doesn't use.
+Both responses can include fields the app doesn't use, such as `events` in the news response.
 
 ### Notification links
 
-Push notifications and in-app messages can open a page inside the app.
+Push notifications and in-app messages can open a page inside the app. The formats below also work in the iOS app.
 
-**Push notifications:** put the address in the message's custom data as `url`. An optional `title` sets the page title. Don't put a web address in Firebase's own link field, because Android can't open it from a notification that arrives while the app is in the background.
+**Push notifications:** put the address in the message's custom data as `url` or `link`. An optional `title` sets the page title. Firebase's own link field also works, but if the notification arrives while the app is in the background, only for `https` pages on `raleighmasjid.org` and its subdomains.
 
 **In-app messages:** use the `iarmasjid` scheme for the button's action. Firebase opens normal web addresses in the browser instead.
 
@@ -206,7 +198,6 @@ Push notifications and in-app messages can open a page inside the app.
 | --- | --- |
 | `https://raleighmasjid.org/events` | That page, from a push notification |
 | `iarmasjid://raleighmasjid.org/events?title=Events` | `https://raleighmasjid.org/events`, titled "Events" |
+| `iarmasjid://open?url=https%3A%2F%2Fraleighmasjid.org%2Fevents` | The address in `url`, which must be percent-encoded |
 
 Only `https` pages on `raleighmasjid.org` and its subdomains open inside the app. Other sites, `http` links and PDFs open in the browser.
-
-The iOS app also accepts a `link` key and `iarmasjid://open?url=…` links. This app doesn't, so use the formats above for messages that go to both.

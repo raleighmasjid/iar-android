@@ -34,8 +34,32 @@ class NotificationLinkHandlerTest {
     }
 
     @Test
+    fun parseLink_opensTheAddressInAnOpenLink() {
+        assertEquals(
+            AppDestination.Web("https://raleighmasjid.org/donate?source=fcm&page=2#form", "Donate Now"),
+            parse("iarmasjid://open?url=https%3A%2F%2Fraleighmasjid.org%2Fdonate%3Fsource%3Dfcm%26page%3D2%23form&title=Donate%20Now")
+        )
+        assertEquals(
+            AppDestination.Web("https://raleighmasjid.org/news", "News"),
+            parse("iarmasjid://open?link=https%3A%2F%2Fraleighmasjid.org%2Fnews", "News")
+        )
+        assertEquals("https://raleighmasjid.org/news", parse("iarmasjid://open?url=https://raleighmasjid.org/news")?.url)
+    }
+
+    @Test
+    fun chooseLink_prefersUrlThenLinkThenFirebaseLink() {
+        assertEquals("url", NotificationLinkHandler.chooseLink("url", "link", "firebase"))
+        assertEquals("link", NotificationLinkHandler.chooseLink(" ", "link", "firebase"))
+        assertEquals("firebase", NotificationLinkHandler.chooseLink(null, "", "firebase"))
+        assertNull(NotificationLinkHandler.chooseLink(null, null, null))
+    }
+
+    @Test
     fun parseLink_rejectsAnythingElse() {
-        listOf(null, "", "   ", "javascript:alert(1)", "file:///etc/passwd", "iarmasjid://open", "iarmasjid://").forEach {
+        listOf(
+            null, "", "   ", "javascript:alert(1)", "file:///etc/passwd", "https://", "iarmasjid://open", "iarmasjid://",
+            "iarmasjid://open?url=", "iarmasjid://open?url=javascript:alert(1)", "iarmasjid://open?url=iarmasjid://raleighmasjid.org"
+        ).forEach {
             assertNull(it, parse(it))
         }
     }

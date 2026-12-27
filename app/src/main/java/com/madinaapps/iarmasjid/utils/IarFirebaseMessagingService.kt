@@ -39,7 +39,11 @@ class IarFirebaseMessagingService : FirebaseMessagingService() {
         val title = notification?.title ?: data[NotificationLinkHandler.TITLE_KEY]
         val body = notification?.body ?: data["body"]
         val webDestination = NotificationLinkHandler.parseLink(
-            link = data[NotificationLinkHandler.URL_KEY] ?: notification?.link?.toString(),
+            link = NotificationLinkHandler.chooseLink(
+                url = data[NotificationLinkHandler.URL_KEY],
+                link = data[NotificationLinkHandler.LINK_KEY],
+                firebaseLink = notification?.link?.toString()
+            ),
             title = data[NotificationLinkHandler.TITLE_KEY] ?: title
         )
 
