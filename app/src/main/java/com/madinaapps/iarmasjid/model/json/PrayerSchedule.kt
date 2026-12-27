@@ -1,7 +1,7 @@
 package com.madinaapps.iarmasjid.model.json
 
 import androidx.annotation.Keep
-import com.madinaapps.iarmasjid.utils.asLocalDate
+import com.madinaapps.iarmasjid.utils.asMasjidDate
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import java.util.Date
@@ -18,9 +18,9 @@ data class PrayerSchedule(
     @Json(name = "cache_timestamp")
     var cacheTimestamp: Long?
  ) {
-    fun validDays(): List<PrayerDay> {
-        val today = Date().asLocalDate()
-        return prayerDays.filter { it.date.asLocalDate() >= today }
+    fun validDays(now: Date = Date()): List<PrayerDay> {
+        val today = now.asMasjidDate()
+        return prayerDays.filter { it.date.asMasjidDate() >= today }
     }
 
     fun isValidCache(): Boolean {

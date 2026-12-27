@@ -1,7 +1,7 @@
 package com.madinaapps.iarmasjid.model
 
+import com.madinaapps.iarmasjid.utils.asMasjidDate
 import java.time.Instant
-import java.time.ZoneId
 import java.util.Date
 
 data class NotificationEvent(
@@ -10,16 +10,12 @@ data class NotificationEvent(
     val iqamah: Date?,
     val widgetOnly: Boolean
 ) {
-    companion object {
-        private val MASJID_ZONE: ZoneId = ZoneId.of("America/New_York")
-    }
-
     /**
      * Identifies this prayer on this day, so that refreshing the schedule updates the same alarm and
      * never takes over another prayer's.
      */
     fun requestCode(): Int {
-        val day = adhan.toInstant().atZone(MASJID_ZONE).toLocalDate().toEpochDay().toInt()
+        val day = adhan.asMasjidDate().toEpochDay().toInt()
         val slot = if (widgetOnly) Prayer.entries.size else prayer.ordinal
         return day * 10 + slot
     }

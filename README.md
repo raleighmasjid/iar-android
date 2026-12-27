@@ -81,7 +81,7 @@ The app loads data when it opens or returns to the foreground, and when the day 
 
 If the prayer schedule can't be fetched, the app and widget keep using the cached one as long as it still has upcoming prayers. Cached data and settings are stored with DataStore.
 
-Prayer times are always shown in the masjid's time zone, `America/New_York`.
+Prayer times and days always follow the masjid's time zone, `America/New_York`, wherever the phone is.
 
 ### Prayer notifications
 
