@@ -9,7 +9,6 @@ import java.util.Date
 @JsonClass(generateAdapter = true)
 data class News (
     val announcements: Announcements,
-    val events: List<Event>,
     @Json(name = "cache_timestamp")
     var cacheTimestamp: Long?
 ) {

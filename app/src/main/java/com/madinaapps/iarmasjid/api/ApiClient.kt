@@ -18,7 +18,7 @@ class ApiClient {
         private const val BASE_URL = "https://raleighmasjid.org/API/app/"
         val moshi: Moshi = Moshi.Builder()
             .add(Date::class.java, Rfc3339DateJsonAdapter())
-            .add(Campus::class.java, EnumJsonAdapter.create(Campus::class.java).withUnknownFallback(Campus.atwater))
+            .add(Campus::class.java, EnumJsonAdapter.create(Campus::class.java).withUnknownFallback(null).nullSafe())
             .build()
         private val retrofit = Retrofit.Builder()
             .baseUrl(BASE_URL)

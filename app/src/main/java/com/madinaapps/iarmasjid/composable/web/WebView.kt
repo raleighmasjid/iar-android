@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.viewinterop.AndroidView
+import com.madinaapps.iarmasjid.utils.NotificationLinkHandler
+import com.madinaapps.iarmasjid.utils.openInBrowser
 
 /**
  * A wrapper around the Android View WebView to provide a basic WebView composable.
@@ -23,6 +25,8 @@ import androidx.compose.ui.viewinterop.AndroidView
  * the WebView back.
  * @param onCreated Called when the WebView is first created, this can be used to set additional
  * settings on the WebView.
+ * @param onNothingToShow Called when the first page turns out to be a file or to redirect to another
+ * site, which is opened in the browser instead.
  * @param onPageStarted Called when the WebView starts loading a page. Forwarded event from the
  * WebViewClient.
  * @param onPageFinished Called when the WebView finishes loading a page. Forwarded event from the
@@ -37,6 +41,7 @@ fun WebView(
     modifier: Modifier = Modifier,
     captureBackPresses: Boolean = true,
     onCreated: (WebView) -> Unit = {},
+    onNothingToShow: () -> Unit = {},
     onError: (request: WebResourceRequest?, error: WebResourceError?) -> Unit = { _, _ -> }
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -51,12 +56,32 @@ fun WebView(
     AndroidView(
         factory = { context ->
             WebView(context).apply {
+                // After opening something outside the app, go back to showing the last loaded page.
+                // Uses the history because url can still be the page that was just turned away.
+                fun stayOnCurrentPage() {
+                    state.isLoading = false
+                    val currentUrl = copyBackForwardList().currentItem?.url
+                    if (currentUrl.isNullOrEmpty()) {
+                        post { onNothingToShow() }
+                    } else {
+                        state.content = WebContent.Url(currentUrl)
+                    }
+                }
+
                 onCreated(this)
                 setBackgroundColor(backgroundColor.hashCode())
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
+
+                // Files the WebView can't display, such as PDFs without a .pdf extension
+                setDownloadListener { fileUrl, _, _, _, _ ->
+                    if (URLUtil.isNetworkUrl(fileUrl)) {
+                        context.openInBrowser(fileUrl)
+                    }
+                    stayOnCurrentPage()
+                }
 
                 webViewClient = object : WebViewClient() {
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -106,9 +131,12 @@ fun WebView(
                     }
 
                     fun utilShouldOverrideUrlLoading(view: WebView?, url: String): Boolean {
-                        if (URLUtil.isNetworkUrl(url) && !url.endsWith(".pdf")) {
+                        if (NotificationLinkHandler.opensInApp(url)) {
                             val content = WebContent.Url(url)
                             state.content = content
+                        } else if (URLUtil.isNetworkUrl(url)) {
+                            context.openInBrowser(url)
+                            stayOnCurrentPage()
                         } else {
                             try {
                                 uriHandler.openUri(url)
@@ -117,8 +145,8 @@ fun WebView(
                                 if (url.startsWith("intent://")) {
                                     val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
                                     val fallbackUrl = intent.getStringExtra("browser_fallback_url")
-                                    if (fallbackUrl != null) {
-                                        webView?.loadUrl(fallbackUrl)
+                                    if (fallbackUrl != null && URLUtil.isNetworkUrl(fallbackUrl)) {
+                                        context.openInBrowser(fallbackUrl)
                                     }
                                 }
                             }

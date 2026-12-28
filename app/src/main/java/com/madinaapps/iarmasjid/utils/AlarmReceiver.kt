@@ -22,50 +22,57 @@ import com.madinaapps.iarmasjid.ui.theme.AppColors
 import com.madinaapps.iarmasjid.viewModel.PrayerTimesViewModel
 import com.madinaapps.iarmasjid.widget.AppWidget
 import com.madinaapps.iarmasjid.widget.updateAppWidget
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import java.time.Instant
 import java.util.UUID
 
-
 class AlarmReceiver: BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val contentIntent = Intent(context, MainActivity::class.java)
-        val pendingIntent: PendingIntent = PendingIntent.getActivity(context, UUID.randomUUID().hashCode(), contentIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
         val prayerName = intent.getStringExtra(NotificationController.PRAYER_NAME_KEY) ?: return
         val typeName = intent.getStringExtra(NotificationController.NOTIFICATION_TYPE_KEY) ?: return
+        val prayerTime = intent.getLongExtra(NotificationController.PRAYER_TIME_KEY, 0L).takeIf { it > 0 }
+        val appContext = context.applicationContext
 
-        val appWidgetManager = AppWidgetManager.getInstance(context)
-        val appWidgetIds = appWidgetManager.getAppWidgetIds(
-            ComponentName(context, AppWidget::class.java)
-        )
-        if (!appWidgetIds.isEmpty()) {
-            val dataStoreManager = DataStoreManager(context)
-            val repository = com.madinaapps.iarmasjid.data.PrayerScheduleRepository(dataStoreManager)
-            val viewModel = PrayerTimesViewModel(context, repository)
-            runBlocking {
-                viewModel.loadData(cacheOnly = true)
-            }
-            for (appWidgetId in appWidgetIds) {
-                updateAppWidget(context, appWidgetManager, appWidgetId, viewModel)
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                // The alert goes first so that a slow or failing widget update can't hold it up
+                if (typeName != NotificationController.WIDGET_NOTIFICATION_TYPE) {
+                    postAlert(appContext, prayerName, typeName, prayerTime?.let(Instant::ofEpochMilli))
+                }
+                withTimeout(WIDGET_TIMEOUT_MILLIS) { updateWidgets(appContext) }
+            } catch (e: Exception) {
+                Log.e("AlarmReceiver", "Unable to finish the alarm for $prayerName", e)
+            } finally {
+                pendingResult.finish()
             }
         }
+    }
 
-        if (typeName == NotificationController.WIDGET_NOTIFICATION_TYPE) {
-            return
-        }
-
+    private suspend fun postAlert(context: Context, prayerName: String, typeName: String, prayerTime: Instant?) {
         val prayer: Prayer
-        val type: NotificationType
+        val scheduledType: NotificationType
         try {
             prayer = Prayer.valueOf(prayerName)
-            type = NotificationType.valueOf(typeName)
+            scheduledType = NotificationType.valueOf(typeName)
         } catch (e: Exception) {
             Log.d("INFO", "Unable to parse extras $e")
             return
         }
 
-        val title = if (prayer.notificationOffset() > 0) "${prayer.title()} is in ${prayer.notificationOffset()} minutes" else prayer.title()
+        // A late alarm isn't updated when the settings change, so check them now. If they can't be
+        // read, post the alert the way it was scheduled.
+        val settings = readSettings(context, prayer) ?: AlertSettings(enabled = true, sound = scheduledType)
+        if (!settings.enabled) return
+        val type = NotificationController.alertType(prayer, settings.sound)
+        val title = NotificationController.alertTitle(prayer, prayerTime, Instant.now()) ?: return
+
+        val contentIntent = Intent(context, MainActivity::class.java)
+        val pendingIntent: PendingIntent = PendingIntent.getActivity(context, UUID.randomUUID().hashCode(), contentIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
         val builder = NotificationCompat.Builder(context, type.channelId())
             .setContentTitle(title)
@@ -80,8 +87,51 @@ class AlarmReceiver: BroadcastReceiver() {
             .setWhen(Instant.now().toEpochMilli())
         with(NotificationManagerCompat.from(context)) {
             if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-                notify(UUID.randomUUID().hashCode(), builder.build())
+                // Each prayer's alert replaces its previous one. Android drops new notifications
+                // once an app has 50 showing, so uncleared alerts must not pile up.
+                notify(PRAYER_ALERT_TAG, prayer.ordinal, builder.build())
             }
         }
+    }
+
+    private data class AlertSettings(val enabled: Boolean, val sound: NotificationType)
+
+    private suspend fun readSettings(context: Context, prayer: Prayer): AlertSettings? {
+        val dataStoreManager = DataStoreManager(context)
+        return try {
+            withTimeout(SETTINGS_TIMEOUT_MILLIS) {
+                AlertSettings(
+                    enabled = dataStoreManager.getNotificationEnabled(prayer).first(),
+                    sound = dataStoreManager.getNotificationType().first()
+                )
+            }
+        } catch (e: Exception) {
+            Log.e("AlarmReceiver", "Unable to read the settings for $prayer", e)
+            null
+        }
+    }
+
+    private suspend fun updateWidgets(context: Context) {
+        val appWidgetManager = AppWidgetManager.getInstance(context)
+        val appWidgetIds = appWidgetManager.getAppWidgetIds(
+            ComponentName(context, AppWidget::class.java)
+        )
+        if (appWidgetIds.isEmpty()) return
+
+        val dataStoreManager = DataStoreManager(context)
+        val repository = com.madinaapps.iarmasjid.data.PrayerScheduleRepository(dataStoreManager)
+        val viewModel = PrayerTimesViewModel(context, repository)
+        viewModel.loadData(cacheOnly = true)
+        for (appWidgetId in appWidgetIds) {
+            updateAppWidget(context, appWidgetManager, appWidgetId, viewModel)
+        }
+    }
+
+    private companion object {
+        const val PRAYER_ALERT_TAG = "prayer_alert"
+
+        // Android allows a receiver about 10 seconds in total
+        const val SETTINGS_TIMEOUT_MILLIS = 3_000L
+        const val WIDGET_TIMEOUT_MILLIS = 5_000L
     }
 }

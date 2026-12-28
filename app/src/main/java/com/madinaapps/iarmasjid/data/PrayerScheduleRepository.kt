@@ -11,7 +11,12 @@ class PrayerScheduleRepository @Inject constructor(private val dataStoreManager:
 
     suspend fun getCachedPrayerSchedule(): PrayerSchedule? {
         val jsonString = dataStoreManager.getCachedPrayerScheduleData() ?: return null
-        return ApiClient.moshi.adapter(PrayerSchedule::class.java).fromJson(jsonString)
+        return try {
+            ApiClient.moshi.adapter(PrayerSchedule::class.java).fromJson(jsonString)
+        } catch (e: Exception) {
+            // Treat an unreadable cache as missing so that a fresh schedule can replace it
+            null
+        }
     }
 
     suspend fun fetchPrayerSchedule(forceRefresh: Boolean): Result<PrayerSchedule> {

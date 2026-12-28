@@ -8,11 +8,14 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+/** Prayer times and days follow the masjid, wherever the phone is. */
+private val MASJID_ZONE: ZoneId = ZoneId.of("America/New_York")
+
 class Utils {
     companion object {
         private fun dayFormatter(): SimpleDateFormat {
             val timeFormatter = SimpleDateFormat("E, MMM d, y", Locale.getDefault())
-            timeFormatter.timeZone = TimeZone.getTimeZone("America/New_York")
+            timeFormatter.timeZone = TimeZone.getTimeZone(MASJID_ZONE)
             return timeFormatter
         }
 
@@ -45,18 +48,16 @@ fun Date.isToday(): Boolean {
 }
 
 fun Date.isSameDay(comparison: Date): Boolean {
-    val local1 = this.asLocalDate()
-    val local2 = comparison.asLocalDate()
-    return local1.isEqual(local2)
+    return this.asMasjidDate() == comparison.asMasjidDate()
 }
 
-fun Date.asLocalDate(): LocalDate {
-    return this.toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
+fun Date.asMasjidDate(): LocalDate {
+    return this.toInstant().atZone(MASJID_ZONE).toLocalDate()
 }
 
 fun Date.formatToTime(context: Context): String {
     val formatter = android.text.format.DateFormat.getTimeFormat(context)
-    formatter.timeZone = TimeZone.getTimeZone("America/New_York")
+    formatter.timeZone = TimeZone.getTimeZone(MASJID_ZONE)
     return formatter.format(this)
 }
 

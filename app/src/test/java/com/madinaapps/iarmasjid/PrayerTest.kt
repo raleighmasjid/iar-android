@@ -18,7 +18,7 @@ class PrayerTest {
     fun isShuruqEnumWorking() {
 
         val shuruq = Prayer.SHURUQ
-        Assert.assertEquals("Shuruq", shuruq.title())
+        Assert.assertEquals("Sunrise", shuruq.title())
         Assert.assertEquals(30L, shuruq.notificationOffset())
     }
 

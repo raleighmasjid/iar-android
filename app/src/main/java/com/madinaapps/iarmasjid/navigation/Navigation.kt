@@ -33,6 +33,8 @@ import com.madinaapps.iarmasjid.composable.qibla.QiblaScreen
 import com.madinaapps.iarmasjid.composable.web.WebContent
 import com.madinaapps.iarmasjid.composable.web.WebScreen
 import com.madinaapps.iarmasjid.composable.web.WebViewState
+import com.madinaapps.iarmasjid.utils.NotificationLinkHandler
+import com.madinaapps.iarmasjid.utils.openInBrowser
 import com.madinaapps.iarmasjid.viewModel.NewsViewModel
 import com.madinaapps.iarmasjid.viewModel.PrayerScreenViewModel
 import com.madinaapps.iarmasjid.viewModel.QiblaViewModel
@@ -42,7 +44,9 @@ import com.madinaapps.iarmasjid.viewModel.QiblaViewModel
 fun Navigation(
     prayerScreenViewModel: PrayerScreenViewModel,
     newsViewModel: NewsViewModel,
-    qiblaViewModel: QiblaViewModel
+    qiblaViewModel: QiblaViewModel,
+    pendingWebDestination: AppDestination.Web? = null,
+    onWebDestinationConsumed: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -60,6 +64,27 @@ fun Navigation(
         val window = (view.context as Activity).window
         val insets = WindowCompat.getInsetsController(window, view)
         insets.isAppearanceLightStatusBars = (navBackStackEntry?.destination?.hasRoute(AppDestination.Prayer::class) != true && !darkMode)
+    }
+
+    fun openLink(destination: AppDestination.Web, switchToNews: Boolean = false) {
+        if (!NotificationLinkHandler.opensInApp(destination.url)) {
+            view.context.openInBrowser(destination.url)
+            return
+        }
+        if (switchToNews) {
+            navController.navigate(AppDestination.NewsTab) {
+                popUpTo<AppDestination.Prayer> { saveState = true }
+                launchSingleTop = true
+            }
+        }
+        navController.navigate(destination)
+    }
+
+    LaunchedEffect(pendingWebDestination) {
+        if (pendingWebDestination != null) {
+            openLink(pendingWebDestination, switchToNews = true)
+            onWebDestinationConsumed()
+        }
     }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -113,7 +138,7 @@ fun Navigation(
                     }
                 ) {
                     NewsScreen(newsViewModel, innerPadding) {
-                        navController.navigate(it)
+                        openLink(it)
                     }
                 }
 
@@ -128,7 +153,7 @@ fun Navigation(
                     }
                 ) { backStackEntry ->
                     webState.content = WebContent.Url(backStackEntry.toRoute<AppDestination.Web>().url)
-                    WebScreen(webState, innerPadding)
+                    WebScreen(webState, innerPadding, onNothingToShow = { navController.popBackStack() })
                 }
             }
 

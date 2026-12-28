@@ -4,7 +4,6 @@ import org.junit.Assert
 import org.junit.Test
 import com.madinaapps.iarmasjid.utils.Utils
 import com.madinaapps.iarmasjid.utils.formatToDay
-import com.madinaapps.iarmasjid.utils.formatToTime
 import com.madinaapps.iarmasjid.utils.isSameDay
 import java.text.SimpleDateFormat
 
@@ -51,16 +50,6 @@ class UtilsTest {
         val date1 = formatter.parse(date1String)
         val date2 = formatter.parse(date2String)
         Assert.assertFalse(date1.isSameDay(date2))
-    }
-
-    @Test
-    fun formatToTimeTest() {
-        // Adhan time for 'asr for February 1st, 2022 is 3:21 PM
-        val correctAdhanDateTimeString = "2022-02-01T15:21:00-05:00"
-        val formatter = SimpleDateFormat("y-L-d'T'HH:mm:ssX")
-        val date = formatter.parse(correctAdhanDateTimeString) // This should say:  Feb 01 15:21:00 EST 2022
-
-        Assert.assertEquals("3:21 PM", date!!.formatToTime())
     }
 
     @Test

@@ -4,7 +4,10 @@ import org.junit.Assert
 import org.junit.Test
 import com.madinaapps.iarmasjid.api.ApiClient
 import com.madinaapps.iarmasjid.api.decodeList
+import com.madinaapps.iarmasjid.model.json.Campus
+import com.madinaapps.iarmasjid.model.json.News
 import com.madinaapps.iarmasjid.model.json.PrayerDay
+import com.madinaapps.iarmasjid.model.json.PrayerSchedule
 
 class ModelParsingTest {
     @Test
@@ -48,6 +51,30 @@ class ModelParsingTest {
         Assert.assertEquals("Mon Jan 31 17:54:00 EST 2022", iqamah.maghrib.toString())
         Assert.assertEquals("Mon Jan 31 19:30:00 EST 2022", iqamah.isha.toString())
         Assert.assertNull(iqamah.taraweeh)
+    }
+
+    @Test
+    fun newsDoesNotNeedEvents() {
+        val adapter = ApiClient.moshi.adapter(News::class.java)
+        val announcements = """{ "special": null, "featured": null, "posts": [] }"""
+
+        Assert.assertNotNull(adapter.fromJson("""{ "announcements": $announcements }"""))
+        Assert.assertNotNull(adapter.fromJson("""{ "announcements": $announcements, "events": [{ "id": 1 }] }"""))
+    }
+
+    @Test
+    fun unknownCampusDoesNotStopTheScheduleFromLoadingOrCaching() {
+        fun fridayPrayer(campus: String) = """{ "title": "Title", "shift_name": "1st Shift", "time": "11:30",
+            "campus": "$campus", "speaker": "Speaker", "description": "", "image_url": "" }"""
+        val fridays = listOf("atwater", "new-campus", "page").joinToString { fridayPrayer(it) }
+        val adapter = ApiClient.moshi.adapter(PrayerSchedule::class.java)
+        val expected = listOf(Campus.atwater, null, Campus.page)
+
+        val schedule = adapter.fromJson("""{ "prayer_days": [], "friday_schedule": [$fridays] }""")!!
+        Assert.assertEquals(expected, schedule.fridaySchedule.map { it.campus })
+
+        val cached = adapter.fromJson(adapter.toJson(schedule))!!
+        Assert.assertEquals(expected, cached.fridaySchedule.map { it.campus })
     }
 
     private val testJSON =

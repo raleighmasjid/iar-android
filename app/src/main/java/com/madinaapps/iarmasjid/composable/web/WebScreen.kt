@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun WebScreen(webViewState: WebViewState, paddingValues: PaddingValues) {
+fun WebScreen(webViewState: WebViewState, paddingValues: PaddingValues, onNothingToShow: () -> Unit = {}) {
     var didStart by remember { mutableStateOf(false) }
 
     if (webViewState.isLoading) {
@@ -34,7 +34,8 @@ fun WebScreen(webViewState: WebViewState, paddingValues: PaddingValues) {
             WebView(webViewState,
                 onCreated = { webView ->
                     webView.settings.javaScriptEnabled = true
-                }
+                },
+                onNothingToShow = onNothingToShow
             )
             if (webViewState.isLoading || !didStart) {
                 LinearProgressIndicator(

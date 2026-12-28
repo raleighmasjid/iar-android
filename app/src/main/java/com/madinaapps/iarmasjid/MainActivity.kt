@@ -1,19 +1,28 @@
 package com.madinaapps.iarmasjid
 
+import android.Manifest
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.madinaapps.iarmasjid.navigation.AppDestination
 import com.madinaapps.iarmasjid.navigation.Navigation
 import com.madinaapps.iarmasjid.ui.theme.IARTheme
 import com.madinaapps.iarmasjid.utils.DayChangedBroadcastReceiver
 import com.madinaapps.iarmasjid.utils.NotificationController
+import com.madinaapps.iarmasjid.utils.NotificationLinkHandler
 import com.madinaapps.iarmasjid.utils.RefreshNotificationsWorker
+import com.madinaapps.iarmasjid.utils.canAskForNotifications
 import com.madinaapps.iarmasjid.viewModel.NewsViewModel
 import com.madinaapps.iarmasjid.viewModel.PrayerScreenViewModel
 import com.madinaapps.iarmasjid.viewModel.QiblaViewModel
@@ -24,6 +33,9 @@ class MainActivity : ComponentActivity() {
     private val prayerScreenViewModel: PrayerScreenViewModel by viewModels()
     private val newsViewModel: NewsViewModel by viewModels()
     private val qiblaViewModel: QiblaViewModel by viewModels()
+    private var pendingWebDestination by mutableStateOf<AppDestination.Web?>(null)
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,11 +45,31 @@ class MainActivity : ComponentActivity() {
 
         NotificationController.setupNotificationChannels(applicationContext)
 
-        setContent {
-            IARTheme {
-                Navigation(prayerScreenViewModel, newsViewModel, qiblaViewModel)
+        if (savedInstanceState == null) {
+            pendingWebDestination = NotificationLinkHandler.extractLink(intent)
+            // Once the user has declined, only turning on a prayer alert asks again
+            if (pendingWebDestination == null && canAskForNotifications()) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+
+        setContent {
+            IARTheme {
+                Navigation(
+                    prayerScreenViewModel = prayerScreenViewModel,
+                    newsViewModel = newsViewModel,
+                    qiblaViewModel = qiblaViewModel,
+                    pendingWebDestination = pendingWebDestination,
+                    onWebDestinationConsumed = { pendingWebDestination = null }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        NotificationLinkHandler.extractLink(intent)?.let { pendingWebDestination = it }
     }
 
     override fun onResume() {
