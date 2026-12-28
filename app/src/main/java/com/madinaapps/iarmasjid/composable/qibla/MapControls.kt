@@ -18,12 +18,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.maps.android.compose.MapType
 import com.madinaapps.iarmasjid.R
-import java.util.Locale
 
 @Composable
 fun MapControls(qiblaDirection: Double, followUser: Boolean, mapType: MapType, followUserAction: () -> Unit, mapTypeAction: () -> Unit) {
@@ -35,7 +35,7 @@ fun MapControls(qiblaDirection: Double, followUser: Boolean, mapType: MapType, f
 
             ) {
                 Text(
-                    text = "Qibla ${String.format(Locale.getDefault(), "%.1f", qiblaDirection)}°",
+                    text = "Qibla ${String.format(LocalLocale.current.platformLocale, "%.1f", qiblaDirection)}°",
                     color = MaterialTheme.colorScheme.onBackground,
                     fontSize = 16.sp,
                     modifier = Modifier
