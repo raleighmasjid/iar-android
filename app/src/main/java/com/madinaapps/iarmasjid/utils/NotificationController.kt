@@ -136,6 +136,8 @@ class NotificationController {
             plan.schedule.forEach { event ->
                 val isWidgetUpdate = event.widgetOnly || !enabledPrayers.contains(event.prayer)
                 val intent = Intent(context, AlarmReceiver::class.java).apply {
+                    // Otherwise the alert waits behind other apps' background work, such as after a restart
+                    addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                     putExtra(PRAYER_NAME_KEY, event.prayer.toString())
                     putExtra(PRAYER_TIME_KEY, event.adhan.time)
                     putExtra(NOTIFICATION_TYPE_KEY, if (isWidgetUpdate) WIDGET_NOTIFICATION_TYPE else alertType(event.prayer, type).toString())
