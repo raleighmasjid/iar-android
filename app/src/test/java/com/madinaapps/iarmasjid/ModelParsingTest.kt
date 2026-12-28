@@ -8,6 +8,8 @@ import com.madinaapps.iarmasjid.model.json.Campus
 import com.madinaapps.iarmasjid.model.json.News
 import com.madinaapps.iarmasjid.model.json.PrayerDay
 import com.madinaapps.iarmasjid.model.json.PrayerSchedule
+import java.time.OffsetDateTime
+import java.util.Date
 
 class ModelParsingTest {
     @Test
@@ -32,12 +34,12 @@ class ModelParsingTest {
         val prayerDays = ApiClient.moshi.decodeList<PrayerDay>(testJSON)
         val adhan = prayerDays!![0].adhan
 
-        Assert.assertEquals("Mon Jan 31 05:48:00 EST 2022", adhan.fajr.toString())
-        Assert.assertEquals("Mon Jan 31 07:16:00 EST 2022", adhan.shuruq.toString())
-        Assert.assertEquals("Mon Jan 31 12:33:00 EST 2022", adhan.dhuhr.toString())
-        Assert.assertEquals("Mon Jan 31 15:20:00 EST 2022", adhan.asr.toString())
-        Assert.assertEquals("Mon Jan 31 17:44:00 EST 2022", adhan.maghrib.toString())
-        Assert.assertEquals("Mon Jan 31 19:05:00 EST 2022", adhan.isha.toString())
+        assertTime("2022-01-31T05:48:00-05:00", adhan.fajr)
+        assertTime("2022-01-31T07:16:00-05:00", adhan.shuruq)
+        assertTime("2022-01-31T12:33:00-05:00", adhan.dhuhr)
+        assertTime("2022-01-31T15:20:00-05:00", adhan.asr)
+        assertTime("2022-01-31T17:44:00-05:00", adhan.maghrib)
+        assertTime("2022-01-31T19:05:00-05:00", adhan.isha)
     }
 
     @Test
@@ -45,11 +47,11 @@ class ModelParsingTest {
         val prayerDays = ApiClient.moshi.decodeList<PrayerDay>(testJSON)
         val iqamah = prayerDays!![0].iqamah
 
-        Assert.assertEquals("Mon Jan 31 06:15:00 EST 2022", iqamah.fajr.toString())
-        Assert.assertEquals("Mon Jan 31 13:35:00 EST 2022", iqamah.dhuhr.toString())
-        Assert.assertEquals("Mon Jan 31 15:30:00 EST 2022", iqamah.asr.toString())
-        Assert.assertEquals("Mon Jan 31 17:54:00 EST 2022", iqamah.maghrib.toString())
-        Assert.assertEquals("Mon Jan 31 19:30:00 EST 2022", iqamah.isha.toString())
+        assertTime("2022-01-31T06:15:00-05:00", iqamah.fajr)
+        assertTime("2022-01-31T13:35:00-05:00", iqamah.dhuhr)
+        assertTime("2022-01-31T15:30:00-05:00", iqamah.asr)
+        assertTime("2022-01-31T17:54:00-05:00", iqamah.maghrib)
+        assertTime("2022-01-31T19:30:00-05:00", iqamah.isha)
         Assert.assertNull(iqamah.taraweeh)
     }
 
@@ -75,6 +77,10 @@ class ModelParsingTest {
 
         val cached = adapter.fromJson(adapter.toJson(schedule))!!
         Assert.assertEquals(expected, cached.fridaySchedule.map { it.campus })
+    }
+
+    private fun assertTime(expected: String, actual: Date?) {
+        Assert.assertEquals(OffsetDateTime.parse(expected).toInstant(), actual?.toInstant())
     }
 
     private val testJSON =
