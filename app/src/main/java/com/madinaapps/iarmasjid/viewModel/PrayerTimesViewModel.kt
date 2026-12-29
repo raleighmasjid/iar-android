@@ -69,8 +69,12 @@ class PrayerTimesViewModel @Inject constructor(
         }
     }
 
+    fun dismissError() {
+        _uiState.update { it.copy(error = false) }
+    }
+
     suspend fun loadData(cacheOnly: Boolean = false) {
-        _uiState.update { it.copy(loading = true) }
+        _uiState.update { it.copy(loading = true, error = false) }
         
         repository.getCachedPrayerSchedule()?.also { cache ->
             setPrayerData(cache, true)

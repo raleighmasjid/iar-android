@@ -165,7 +165,7 @@ fun PrayerScreen(viewModel: PrayerScreenViewModel = hiltViewModel(), paddingValu
             if (uiState.error) {
                 PrayerTimesLoadError(
                     dismissAction = {
-                        // handled externally if needed
+                        viewModel.prayerTimes.dismissError()
                     },
                     retryAction = {
                         viewModel.loadData()
